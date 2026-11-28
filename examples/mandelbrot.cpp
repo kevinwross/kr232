@@ -143,7 +143,10 @@ int main(void) {
 
     for (;;) {
         const int key = display_get_key();
-        if (key == 'q' || key == 'Q' || key < 0) {
+        if (key == 'q' || key == 'Q') {
+            break;
+        }
+        if (key == DISPLAY_END_OF_INPUT) {
             break;
         }
     }
