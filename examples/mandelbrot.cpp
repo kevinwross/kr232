@@ -27,7 +27,9 @@
 #include <stdint.h>
 
 #define APERTURE_BASE 0xFC000000u
-#define BACK_OFFSET 0x001E0000u
+#define FB_PAGE ((volatile uint32_t*)0xFFF04000u)
+#define FB_FRONT_OFFSET 5u  /* page word 0x14 */
+#define FB_BACK_OFFSET 6u   /* page word 0x18 */
 
 /* A 200x150 plot, scaled into the default 800x600 framebuffer. The fixed point
    is Q12: the Mandelbrot iteration's products stay well inside 32 bits, and the
@@ -41,8 +43,8 @@
 #define IMAG_MIN (-4915) /* -1.2 * 4096 */
 #define IMAG_MAX 4915   /*  1.2 * 4096 */
 
-static volatile uint32_t* back_surface(void) {
-    return (volatile uint32_t*)(APERTURE_BASE + BACK_OFFSET);
+static volatile uint32_t* surface_at(unsigned offset) {
+    return (volatile uint32_t*)(APERTURE_BASE + offset);
 }
 
 /* A six-segment RGB wheel; t runs 0..1535 so every channel takes its full
@@ -105,11 +107,15 @@ static void plot(void) {
     const unsigned width = fb_width();
     const unsigned height = fb_height();
     const unsigned stride = fb_stride() / 4u;
-    volatile uint32_t* pixels = back_surface();
     const int scale_x = (int)(width / PLOT_WIDTH);
     const int scale_y = (int)(height / PLOT_HEIGHT);
 
     for (int py = 0; py < PLOT_HEIGHT; ++py) {
+        /* Both surfaces are kept in step: a FLIP swaps FRONT and BACK, so a row
+           written only to the current back would leave the next presented frame
+           with just that row. */
+        volatile uint32_t* front = surface_at(FB_PAGE[FB_FRONT_OFFSET]);
+        volatile uint32_t* back = surface_at(FB_PAGE[FB_BACK_OFFSET]);
         const int ci = IMAG_MIN + (py * (IMAG_MAX - IMAG_MIN)) / PLOT_HEIGHT;
         for (int px = 0; px < PLOT_WIDTH; ++px) {
             const int cr = REAL_MIN + (px * (REAL_MAX - REAL_MIN)) / PLOT_WIDTH;
@@ -124,11 +130,15 @@ static void plot(void) {
                 for (int sx = 0; sx < scale_x; ++sx) {
                     const unsigned x = (unsigned)(px * scale_x + sx);
                     if (x < width) {
-                        pixels[y * stride + x] = colour;
+                        front[y * stride + x] = colour;
+                        back[y * stride + x] = colour;
                     }
                 }
             }
         }
+        /* Present each finished source row so the plot appears progressively
+           instead of staying on the previous back buffer until the last row. */
+        gfx_present();
     }
 }
 
@@ -139,7 +149,6 @@ int main(void) {
     display_puts("\nPress q to quit.\n");
 
     plot();
-    gfx_present();
 
     for (;;) {
         const int key = display_get_key();
