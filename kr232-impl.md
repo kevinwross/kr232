@@ -3381,3 +3381,5 @@ suppressed for that run. The CLI usage names the new meaning. New CTest
 print. Verified: `windows-msvc` builds clean; the full Windows suite is 12/12,
 including `kr232_cli_zero_max_steps`.
 - **2026-11-25T00:13:11-08:00** — **`--console` turns stdin and stdout into the guest console.** `Devices` gained `set_console_input_refill` and `set_console_output_sink`; the page-2 data register calls the refill only when its queue is empty, so a guest read blocks where a terminal would wait. The emulator reads one line from `std::cin`, queues it with a newline, and writes each console byte through to stdout and flushes. The `halted status`/`stopped` line goes to stderr in this mode so the console stream stays the guest's own. A guest that echoed a line through page 2 produced it unchanged and halted 0. Verified: `windows-msvc-debug` builds clean; the full Windows suite is 12/12.
+- **2026-11-28T14:19:05-08:00** — `krc_cycles()` is in `crt0.s` and `crt0_user.s` as `rdcycle; ret`, exposing the ISA's user-mode cycle counter to C as `<krc/cycles.h>`.
+
