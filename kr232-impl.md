@@ -3162,7 +3162,7 @@ Suites: krcompiler **38 of 38** kr232 rows, `krc_tests` **3704** assertions, kr2
 - **2026-11-26T23:24:24-08:00** — **The kernel row count follows the rows that exist.** With the two drift rows gone the kernel tree registers 13, and both the Windows gate and the ARM64 check asserted 15.
 - **2026-11-27T04:44:35-08:00** — The repository points at the family build guide. `AGENTS.local.md` now opens with a Family build guide section naming `docs/kr-build-instructions.md` (or the sibling path in a WSL mirror), so a session that starts a build finds the preset names, gate flags, prefixes and the generated test images before configuring. Documentation only: no build.
 
-## 14. Gate verification
+- **2026-11-28T11:25:43-08:00** — **The family counts follow the pulled suites.** krdbg registers four rows now (a settings row was added upstream) and kr216's debug suite registers 62; `check-family.ps1` still asserted 3 and 60.## 14. Gate verification
 
 ### M3 — the code generator, runtime and freezes
 
