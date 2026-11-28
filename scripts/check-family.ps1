@@ -84,10 +84,10 @@ $consumers = @(
     [pscustomobject]@{ Name = 'kr216';  Gate = '';                        Preset = 'windows-msvc-debug'; Expected = 62; ExpectedRelease = 12
                        Options = @('-DKR216_BUILD_GUEST_TESTS=ON') },
     [pscustomobject]@{ Name = 'kr232';  Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 0; ExpectedRelease = 0 },
-    # Three rows, measured: krdbg_unit, krdbg_version and platform_boundary. The
-    # adapters are opt-in and each adds at most one row, so an expectation of 14 was
-    # a number from a suite that no longer exists.
-    [pscustomobject]@{ Name = 'krdbg';  Gate = '';                        Preset = 'windows-msvc'; Expected = 3; ExpectedRelease = 3 }
+    # Four rows, measured: krdbg_unit, krdbg_version, platform_boundary and
+    # krdbg_settings_persist. The adapters are opt-in and each adds at most one
+    # row, so an expectation of 14 was a number from a suite that no longer exists.
+    [pscustomobject]@{ Name = 'krdbg';  Gate = '';                        Preset = 'windows-msvc'; Expected = 4; ExpectedRelease = 4 }
 )
 
 # The Linux half needs nothing from the Windows waves, so it starts first and runs
