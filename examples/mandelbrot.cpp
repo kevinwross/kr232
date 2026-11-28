@@ -48,9 +48,14 @@ static volatile uint32_t* surface_at(unsigned offset) {
 }
 
 /* A six-segment RGB wheel; t runs 0..1535 so every channel takes its full
-   0..255 range. */
+   0..255 range. Most escapes happen well before MAX_ITERATIONS, so the wheel is
+   spread over 24 iterations rather than the full iteration range: otherwise the
+   plot is almost all red and yellow instead of using the full palette. */
 static uint32_t palette_colour(int iteration) {
-    int t = (iteration * 1536) / MAX_ITERATIONS;
+    int t = (iteration * 1536) / 24;
+    if (t >= 1536) {
+        t = 1535;
+    }
     const int region = t / 256;
     const int position = t % 256;
     int red = 0;
