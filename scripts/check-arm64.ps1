@@ -133,6 +133,24 @@ echo "== krc_tests"
 "$ROOT/krcompiler/build/linux-clang-debug/host/bin/Debug/krc_tests" >/tmp/krc-tests.log 2>&1 || failed=1
 grep -E "assertions:" /tmp/krc-tests.log
 
+echo "== kr16 (whole suite)"
+pull "$ROOT/kr16" main
+KR16_BUILD="$ROOT/kr16/build/arm64-gate"
+cmake --fresh -S "$ROOT/kr16" -B "$KR16_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Debug >/tmp/kr16-config.log 2>&1 \
+    || { tail -15 /tmp/kr16-config.log; exit 1; }
+cmake --build "$KR16_BUILD" -j "$(nproc)" >/tmp/kr16-build.log 2>&1 \
+    || { tail -15 /tmp/kr16-build.log; exit 1; }
+# Linux registers 66 rows: the Windows policy rows are not built here, and
+# kr16.cforu.over-budget skips by design.
+ROWS=$(ctest --test-dir "$KR16_BUILD" -N 2>/dev/null | grep -cE '^ *Test +#' || true)
+if [ "$ROWS" -ne 66 ]; then
+    echo "kr16 registered $ROWS rows, expected 66; a missing row reports success"
+    ctest --test-dir "$KR16_BUILD" -N 2>&1 | grep -E 'Test +#' || true
+    exit 1
+fi
+echo "kr16 rows registered: $ROWS"
+ctest --test-dir "$KR16_BUILD" --output-on-failure --no-tests=error >/tmp/kr16-rows.log 2>&1 || true
+report /tmp/kr16-rows.log
 echo "== krdbg gate"
 bash "$ROOT/krdbg/scripts/gate-linux.sh" --arch arm64 >/tmp/krdbg-gate.log 2>&1 && grep -E "GATE LINUX" /tmp/krdbg-gate.log || { tail -20 /tmp/krdbg-gate.log; failed=1; }
 
