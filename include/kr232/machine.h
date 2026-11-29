@@ -39,6 +39,7 @@ public:
     static constexpr unsigned kZero = 0;
     static constexpr unsigned kOne = 1;
     static constexpr unsigned kEfp = 12;
+    static constexpr unsigned kFp = 13;
     static constexpr unsigned kPc = 14;
     static constexpr unsigned kSp = 15;
     static constexpr unsigned kFlags = 11;
@@ -102,6 +103,19 @@ public:
     // K = 1. Trap entry sets it and only IRET clears it (ISA §2.2).
     [[nodiscard]] bool kernel_mode() const noexcept { return flag(6); }
 
+    // The memory access that took the last trap. `pc` is the instruction that
+    // made it, not the vector handler the machine has moved to, and `address` is
+    // the address it could not serve: a report needs both to name the cause.
+    struct Fault {
+        bool valid = false;
+        std::uint32_t pc = 0;
+        std::uint32_t address = 0;
+        unsigned width = 0;
+        bool write = false;
+        bool fetch = false;
+    };
+    [[nodiscard]] const Fault& fault() const noexcept { return fault_; }
+
     // Executes the instruction at PC.
     StepResult step();
 
@@ -112,6 +126,8 @@ private:
     StepResult enter_trap(unsigned vector);
     // The trap a failed access takes: 8 when protection refused it, else 4.
     StepResult access_trap();
+    void record_fault(std::uint32_t pc, std::uint32_t address, unsigned width, bool write,
+                      bool fetch);
     [[nodiscard]] unsigned fetch(std::uint8_t* out, std::uint32_t address) const;
     void set_nz(std::uint32_t value) noexcept;
 
@@ -123,6 +139,7 @@ private:
     bool halted_ = false;
     std::uint32_t exit_status_ = 0;
     unsigned access_vector_ = 0;
+    Fault fault_;
 
     // Decoding an instruction formats its disassembly text, which allocates for
     // almost every instruction. Execution does not need that text, so keep the

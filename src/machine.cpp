@@ -247,6 +247,16 @@ StepResult Machine::access_trap() {
     return enter_trap(vector);
 }
 
+void Machine::record_fault(std::uint32_t pc, std::uint32_t address, unsigned width, bool write,
+                           bool fetch) {
+    fault_.valid = true;
+    fault_.pc = pc;
+    fault_.address = address;
+    fault_.width = width;
+    fault_.write = write;
+    fault_.fetch = fetch;
+}
+
 StepResult Machine::step() {
     if (halted_) {
         return StepResult{Stop::Halted, 0, exit_status_, false};
@@ -259,6 +269,7 @@ StepResult Machine::step() {
         instruction_cache_[(regs_[kPc] >> 1) & (kInstructionCacheEntries - 1)];
     const unsigned available = fetch(bytes, regs_[kPc]);
     if (available == 0) {
+        record_fault(regs_[kPc], regs_[kPc], 1, false, true);
         return access_trap();
     }
     const bool cache_hit =
@@ -355,7 +366,7 @@ StepResult Machine::execute(const Decoded& d) {
         return r;
     };
 
-    const auto load = [this](unsigned size, std::uint32_t address, std::uint32_t& out) {
+    const auto load_raw = [this](unsigned size, std::uint32_t address, std::uint32_t& out) {
         access_vector_ = 4;  // an allowed access that fails is an address error
         if (!kernel_mode() &&
             (address < 0x08000000u || address >= 0xFC000000u || address + size > 0xFC000000u)) {
@@ -404,7 +415,7 @@ StepResult Machine::execute(const Decoded& d) {
             }
         }
     };
-    const auto store = [this](unsigned size, std::uint32_t address, std::uint32_t value) {
+    const auto store_raw = [this](unsigned size, std::uint32_t address, std::uint32_t value) {
         access_vector_ = 4;
         if (!kernel_mode() &&
             (address < 0x08000000u || address >= 0xFC000000u || address + size > 0xFC000000u)) {
@@ -425,6 +436,29 @@ StepResult Machine::execute(const Decoded& d) {
             default:
                 return memory_.write32(address, value) == Access::Ok;
         }
+    };
+    // A failed access is the only thing a trap report needs from the executor, so
+    // record it here, where every path that can fail passes, and clear it on
+    // success: a machine that is still running has no fault to report.
+    const auto load = [this, &load_raw](unsigned size, std::uint32_t address,
+                                        std::uint32_t& out) {
+        const bool ok = load_raw(size, address, out);
+        if (ok) {
+            fault_.valid = false;
+        } else {
+            record_fault(regs_[kPc], address, size, false, false);
+        }
+        return ok;
+    };
+    const auto store = [this, &store_raw](unsigned size, std::uint32_t address,
+                                          std::uint32_t value) {
+        const bool ok = store_raw(size, address, value);
+        if (ok) {
+            fault_.valid = false;
+        } else {
+            record_fault(regs_[kPc], address, size, true, false);
+        }
+        return ok;
     };
     const auto push = [this, &store](std::uint32_t value) {
         regs_[kSp] -= 4;

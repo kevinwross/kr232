@@ -342,6 +342,54 @@ set(KR232_FIXTURE_DIR "${CMAKE_BINARY_DIR}/fixtures")
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "frame 1628b6c37bf7a2ad")
 
+    # The trap report names the access, not just the vector. trap-null.bin reads
+    # a word from address 0; the report must carry the address, the width, the
+    # direction, the labelled instruction and the stack. --symbols takes a
+    # `krc --dump-symbols` listing so the VM does not parse KDBG itself.
+    add_test(NAME kr232_trap_address
+        COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
+                --base 0x104
+                --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-null.sym")
+    set_tests_properties(kr232_trap_address PROPERTIES
+        LABELS "unit"
+        PASS_REGULAR_EXPRESSION "trap 4 \\(address error\\) at 0x00000000 while reading 4 bytes")
+
+    add_test(NAME kr232_trap_label
+        COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
+                --base 0x104
+                --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-null.sym")
+    set_tests_properties(kr232_trap_label PROPERTIES
+        LABELS "unit"
+        PASS_REGULAR_EXPRESSION "pc 0x00000104  _start")
+
+    # The screen at the fault is printed too; before this, only a normal stop
+    # reached the transcript.
+    add_test(NAME kr232_trap_transcript
+        COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
+                --base 0x104 --transcript)
+    set_tests_properties(kr232_trap_transcript PROPERTIES
+        LABELS "unit"
+        PASS_REGULAR_EXPRESSION "transcript:")
+
+    # A fault in a function with no frame leaves FP zero, so the frame chain cannot
+    # name the caller. The words above the interrupted SP still hold the return
+    # address, and the scan reports it as a candidate.
+    add_test(NAME kr232_trap_scan
+        COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-frameless.bin"
+                --base 0x200
+                --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-frameless.sym")
+    set_tests_properties(kr232_trap_scan PROPERTIES
+        LABELS "unit"
+        PASS_REGULAR_EXPRESSION "scan from sp=0x[0-9a-f]+")
+
+    add_test(NAME kr232_trap_scan_candidate
+        COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-frameless.bin"
+                --base 0x200
+                --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-frameless.sym")
+    set_tests_properties(kr232_trap_scan_candidate PROPERTIES
+        LABELS "unit"
+        PASS_REGULAR_EXPRESSION "\\(candidate\\)")
+
     # Plan §6 item 4: the hash of the gate image must match the checked-in golden.
     add_test(NAME kr232_cli_kernel_golden
         COMMAND ${CMAKE_COMMAND}
@@ -415,6 +463,8 @@ if(KR232_BUILD_KERNEL)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/kernel-gate.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/halt.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/kernel-draw.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-null.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-frameless.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/display-stdio.c"
             "${KR232_RUNTIME_DIR}/crt0_user.s"
             "${KR232_RUNTIME_DIR}/crt0.s"

@@ -102,6 +102,72 @@ run of `--watch-fp` showed exactly one change — the function's `enter` — and
 the hypothesis in a single line. A cheap test that can only confirm or refute one
 claim is worth more than another afternoon of reading, because it ends the claim.
 
+## `--trace`, `--symbols` and the trap report
+
+**Question it answers:** *what failed, at which address, from which instruction, and
+who called it?*
+
+A trapping run used to print one line — `trap 4 at 0x00000000 after 140396 steps` —
+where the address is the PC after the vector (zero when unhandled), so it named
+neither the access nor the code. The report now carries the fault and the chain:
+
+```sh
+kr232 vm program.kr232 --symbols program.sym --trace
+trap 4 (address error) at 0x00000000 while reading 4 bytes
+  pc 0x00000219  main+0x000d
+  fp=0x07fffff8 sp=0x07ffffdc r6=0x00000000 r7=0x00000000 r8=0x0000020c
+  stack:
+    #0 0x00000219  main+0x000d
+    #1 0x00000206  _start+0x0006
+trace:
+  0x00000200 ld r8, #0x20c
+  …
+  0x00000219 ld r2, [r6]
+```
+
+- The first line names the vector, its architectural name, the address the access
+  failed on, its width and direction. A fetch fault says "fetching an instruction".
+- The `pc` line is the instruction that made the access, not the handler the
+  machine has moved to. A label needs a symbol table.
+- The stack walks `R13`: `ENTER` stores the caller's FP at `[FP]` and `CALL` left
+  the return address at `[FP+4]` (kr232-isa.md §10.7), so each frame yields the
+  return address and the next FP. The walk is bounded to 16 frames, requires a
+  4-byte-aligned, in-RAM, strictly rising FP, and prints `(unwindable at 0x…)`
+  rather than looping on a corrupt chain.
+- `--symbols <file>` takes the listing `krc --dump-symbols image` writes: the VM
+  reads `function NAME 0xSTART-0xEND` lines and labels both the faulting PC and
+  every stack frame, with an offset inside the function. The VM does not parse
+  KDBG itself; the listing is a build artifact like the image.
+- `--transcript` now prints the display grid on a trap as well as on a normal
+  stop, because the screen at the fault is usually the state that led there.
+
+`trace:` is unchanged: the last 40 instructions and the registers on which a
+memory fault depends. It is printed after the stack.
+
+Two fallbacks cover a broken chain:
+
+- `sp=` is the **interrupted** SP read from the trap frame's fourth word, not the
+  kernel SP the machine moved to after the vector, so the register line describes
+  the stack the fault used.
+- When a readable frame holds a zero return slot, the frame's raw
+  `[fp]`/`[fp+4]` words are printed as clues rather than dropped.
+- When the chain yields fewer than two frames — a frame-less hand-written
+  helper, or a corrupted saved FP — the top 256 bytes above the interrupted SP
+  are scanned. Each word that falls inside a known function's range is printed as
+  a **candidate** return address:
+
+```
+  stack:
+    #0 0x0000020a  _start+0x000a
+    scan from sp=0x07fffffc:
+      sp+0x00 0x00000206  _start+0x0006  (candidate)
+```
+
+  A candidate is a heuristic, not a frame: a local that happens to hold a code
+  address looks the same, which is why it is labelled and kept separate from the
+  `#n` frames. The scan needs `--symbols`; without it no word can be recognised
+  as code and the report says `(no candidate return addresses)`.
+
 ## How to use them together
 
 The order matters, and it took twenty-five rounds to learn:

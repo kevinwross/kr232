@@ -75,6 +75,17 @@ get_filename_component(draw_stem "kernel-draw.s" NAME_WE)
 compile("${OUT}/${draw_stem}.o" "${fixtures}/kernel-draw.s")
 link("kernel-draw.bin" --flat --base=0x104 --entry=_start "${OUT}/${draw_stem}.o")
 
+get_filename_component(trap_stem "trap-null.s" NAME_WE)
+compile("${OUT}/${trap_stem}.o" "${fixtures}/trap-null.s")
+link("trap-null.bin" --flat --base=0x104 --entry=_start "${OUT}/${trap_stem}.o")
+
+get_filename_component(frameless_stem "trap-frameless.s" NAME_WE)
+compile("${OUT}/${frameless_stem}.o" "${fixtures}/trap-frameless.s")
+# 0x200, not 0x104: this image is longer than trap-null.bin and would otherwise
+# write into the trap-vector table at 0x100-0x13F, installing a garbage handler.
+link("trap-frameless.bin" --flat --base=0x200 --entry=_start
+     "${OUT}/${frameless_stem}.o")
+
 # A user-mode program that checks every kernel call's STATUS: it needs the
 # startup and the variadic stub.
 compile("${OUT}/crt0_user.o" "${runtime}/crt0_user.s")
