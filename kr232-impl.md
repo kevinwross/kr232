@@ -362,11 +362,24 @@ The kernel's entry and return, the syscall table's validation, protection from u
 | M3 | complete — 15 of 15 tasks; the varargs/FP task closed at 2026-11-24T10:30, after the gate below was recorded | recorded 2026-11-23T19:20:00-08:00; ISA 1.0 and devices 1.0 tagged |
 | M4 | 14 of 14 tasks — the ARM64 row passes rather than excluding, and the demo loads by both paths | recorded 2026-11-23T20:50:00-08:00 |
 | M5 | 7 of 7 tasks — kernel, syscall table, `--user`, the user program, protection, krdbg kernel support and both deferred questions | recorded 2026-11-24T04:30:00-08:00 |
-| M6 | complete — C++ exception handling per ADR 0065 / D-054: backend, assembler section, runtime, tests and docs; the has_eh statements are flipped | recorded 2026-11-29T00:59:00-08:00; Windows debug and release 1030/1030, four Linux presets, family gate 20/20 |
+| M6 | complete — C++ exception handling per ADR 0065 / D-054: backend, assembler section, runtime, catch by value and unnamed handlers, exception-object destruction, tests and docs; the has_eh statements are flipped | recorded 2026-11-29T00:59:00-08:00, re-gated after the follow-ups at 1047/1047 on Windows debug and release, four Linux presets, family gate 20/20 |
 
 **Current state.** All six 1.x milestones are complete, M6 (post-1.x exception handling) is complete as of 2026-11-29, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The kernel-enabled Windows suite registers 13 rows and passed 13 of 13 on 2026-11-27, the kernel and package rows included; `node tools/check-isa.mjs` is green. That run used the configured `build/gate-kernel` tree because the gate's fresh configure stalled before it completed.
 
 ## 13. Log
+
+### 2026-11-29T07:40:00-08:00 — M6 follow-ups: catch by value, exception destructor, hang and newline fixes
+
+Host: CROSBY (Windows; the Linux gate ran in the WSL mirror)
+
+Changed: `..\krcompiler` — catch-by-value and unnamed handlers on KR32/KR216/KR232 (copy construction, slicing, handler-scope destruction) with a cleanup-chain liveness fix; `__cxa_end_catch` now calls the exception header's destructor on KR232 and KR32; the KR232 post-emission CFG passes guard an empty flow (the no-function hang) and their six split loops no longer add phantom trailing lines; 1047 Windows rows. This plan is 0.21: §15's by-value gate restored, the exception-object destructor row added, and `scripts/check-family.ps1` expects 1047 compiler rows. ADR 0065's errata records all four fixes and the one remaining handler-exit path (a handler exiting by throwing a different exception or by `return` still skips `__cxa_end_catch`).
+
+Ran: Windows debug `PASS 1047/1047`, Windows release `PASS 1047/1047`; the Linux gate `PASS` (780 debug rows per preset, unit 380/380, sanitize included); the `throwtest` reproduction now prints the final `D:Boom` at a heap address; `test_irgen` plus the KR32/KR232 exception rows cover the handler lifetimes.
+
+Found: the first implementation round was right that every target rejected `catch (T e)`; the owner asked for the feature, so it is now implemented rather than excluded. The exception object's destructor had never been called because `__cxa_end_catch` only freed the header — the reported KR232 bug, and the same defect existed on KR32. The KR232 no-function hang was an out-of-range `entries[0]` on an empty CFG, which raised a debug-STL dialog rather than spinning. Six assembly split loops each re-added an empty final line, which is why `-O1` text ended with seven newlines.
+
+Failed: nothing on the gated revision.
+
 
 ### 2026-11-29T01:59:00-08:00 — M6: C++ exception handling implemented and gated
 
