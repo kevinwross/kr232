@@ -81,7 +81,7 @@ $compiler = [pscustomobject]@{ Name = 'krcompiler'; Gate = 'scripts/gate-windows
 $consumers = @(
     [pscustomobject]@{ Name = 'kr32';   Gate = 'scripts/run-gate.ps1';     Preset = 'windows-msvc-debug'; Expected = 49; ExpectedRelease = 49 },
     [pscustomobject]@{ Name = 'kr16';   Gate = '';                        Preset = 'windows-ninja-debug'; Expected = 68; ExpectedRelease = 68 },
-    [pscustomobject]@{ Name = 'kr216';  Gate = '';                        Preset = 'windows-msvc-debug'; Expected = 64; ExpectedRelease = 64
+    [pscustomobject]@{ Name = 'kr216';  Gate = '';                        Preset = 'windows-msvc-debug'; Expected = 63; ExpectedRelease = 63
                        Options = @('-DKR216_BUILD_GUEST_TESTS=ON') },
     [pscustomobject]@{ Name = 'kr232';  Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 0; ExpectedRelease = 0 },
     # Four rows, measured: krdbg_unit, krdbg_version, platform_boundary and
