@@ -136,7 +136,8 @@ grep -E "assertions:" /tmp/krc-tests.log
 echo "== kr16 (whole suite)"
 pull "$ROOT/kr16" main
 KR16_BUILD="$ROOT/kr16/build/arm64-gate"
-cmake --fresh -S "$ROOT/kr16" -B "$KR16_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Debug >/tmp/kr16-config.log 2>&1 \
+cmake --fresh -S "$ROOT/kr16" -B "$KR16_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+    -DKR16_KRC_PREFIX="$HOME/krc-debug" >/tmp/kr16-config.log 2>&1 \
     || { tail -15 /tmp/kr16-config.log; exit 1; }
 cmake --build "$KR16_BUILD" -j "$(nproc)" >/tmp/kr16-build.log 2>&1 \
     || { tail -15 /tmp/kr16-build.log; exit 1; }
