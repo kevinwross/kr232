@@ -368,6 +368,19 @@ The kernel's entry and return, the syscall table's validation, protection from u
 
 ## 13. Log
 
+### 2026-11-29T09:50:00-08:00 — M6 conformance: nested copy constructors and terminate on a throwing handler copy
+
+Host: CROSBY (Windows; Linux rows in the WSL mirror)
+
+Changed: `..\krcompiler` — a shared `CIRGen::emit_copy_construct` recurses through a record so a nested member's or base's user copy constructor runs for by-value handler parameters and ordinary implicit copies; a handler parameter whose copy constructor throws enters a `catch.copy.pad` that ends the old catch and calls the new runtime entry `__krc_eh_terminate` (exit 134) instead of letting the new exception reach an outer handler. Runtime entries added to KR32, KR216 and KR232 libc. New rows `krc_run_catch_copy_terminate_kr232`, `krc_link_catch_copy_terminate` and `krc_run_catch_copy_terminate`; `scripts/check-family.ps1` expects 1055 compiler rows.
+
+Ran: Windows debug and release `PASS 1055/1055`; the Linux gate `PASS` (786 ctest rows per preset, unit 384/5,791); targeted exception rows including the terminate pair pass; family and ARM64 evidence recorded in the compiler gate block.
+
+Remaining: by-value aggregate *argument* copies still use the raw ABI copy at the call site, `noexcept` is not modelled generally, `goto` out of a handler runs no cleanups, and the ADR 0027 cleanup-pad base defect is unchanged.
+
+Failed: nothing on the gated revision.
+
+
 ### 2026-11-29T08:50:00-08:00 — M6 handler-exit destruction completed
 
 Host: CROSBY (Windows)
