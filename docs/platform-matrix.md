@@ -20,6 +20,7 @@ the point of the column.
 | 6 | Linux ARM64 | `ssh bitwhiz` and the same Linux gate, or `check-family.ps1 -Arm64` | a different word size and byte order do not change the bytes an image is made of | kr232 13 rows registered, not re-timed since the fixture change; compiler build about 6 min on four cores |
 | 7 | Sanitizers | `linux-sanitize` preset in WSL | no undefined behaviour or leak in the code a test exercises | not measured |
 | 8 | Determinism across hosts | build the same image on Windows and BitWhiz, compare `sha256` | the artefact is a function of its sources, not of the host that built it | one kernel build per host, about 1 min each |
+| 9 | KR232 M6 exception rows | `../kr232/scripts/check-family.ps1` (Windows) and `bash <repo>/scripts/gate-linux.sh` (Linux) register `krc_link_*_kr232` / `krc_run_*_kr232` | the exception, cleanup, uncaught-134, weak-override, cross-TU and SP-restore rows execute under the VM and assert statuses rather than merely registering | not measured |
 
 ## Why these rows
 

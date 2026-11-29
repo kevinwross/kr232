@@ -223,7 +223,7 @@ The 81 vectors, the protection suite, the eight device suites, the blitter rejec
 
 ### Tasks
 
-- [x] `[krcompiler]` `TargetId::Kr232`, the `TargetProfile` row with all nine capability flags (`has_fpu` true, `has_matrix`, `has_atomics`, `has_threads`, `has_tls`, `has_eh`, `has_rtti` false, `has_cpp` true, `backend_available` false), `to_string`, `parse_target`. Check: `test_target` pins every field; `krc --list-targets` shows `kr232 backend=no`.
+- [x] `[krcompiler]` `TargetId::Kr232`, the `TargetProfile` row with all nine capability flags (`has_fpu` true, `has_matrix`, `has_atomics`, `has_threads`, `has_tls`, `has_rtti` false, `has_eh` true (M6, ADR 0065), `has_cpp` true, `backend_available` false), `to_string`, `parse_target`. Check: `test_target` pins every field; `krc --list-targets` shows `kr232 backend=no`.
 - [x] `[krcompiler]` `Kr232Descriptor` with the register roles of M0. Check: a unit test reads each role back.
 - [x] `[krcompiler]` `src/asm/kr232_assembler.cpp` and its encoder, plus `make_object` with target id 5. Check: round-trip tests, assemble → bytes → disassemble, for every Appendix A vector.
 - [x] `[krcompiler]` `.kdbg` emission from assembly: line and function records. Check: `krc --dump-symbols` on a linked image names the fixture's lines.
@@ -362,10 +362,24 @@ The kernel's entry and return, the syscall table's validation, protection from u
 | M3 | complete — 15 of 15 tasks; the varargs/FP task closed at 2026-11-24T10:30, after the gate below was recorded | recorded 2026-11-23T19:20:00-08:00; ISA 1.0 and devices 1.0 tagged |
 | M4 | 14 of 14 tasks — the ARM64 row passes rather than excluding, and the demo loads by both paths | recorded 2026-11-23T20:50:00-08:00 |
 | M5 | 7 of 7 tasks — kernel, syscall table, `--user`, the user program, protection, krdbg kernel support and both deferred questions | recorded 2026-11-24T04:30:00-08:00 |
+| M6 | complete — C++ exception handling per ADR 0065 / D-054: backend, assembler section, runtime, tests and docs; the has_eh statements are flipped | recorded 2026-11-29T00:59:00-08:00; Windows debug and release 1030/1030, four Linux presets, family gate 20/20 |
 
-**Current state.** All six milestones are complete, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The kernel-enabled Windows suite registers 13 rows and passed 13 of 13 on 2026-11-27, the kernel and package rows included; `node tools/check-isa.mjs` is green. That run used the configured `build/gate-kernel` tree because the gate's fresh configure stalled before it completed.
+**Current state.** All six 1.x milestones are complete, M6 (post-1.x exception handling) is complete as of 2026-11-29, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The kernel-enabled Windows suite registers 13 rows and passed 13 of 13 on 2026-11-27, the kernel and package rows included; `node tools/check-isa.mjs` is green. That run used the configured `build/gate-kernel` tree because the gate's fresh configure stalled before it completed.
 
 ## 13. Log
+
+### 2026-11-29T01:59:00-08:00 — M6: C++ exception handling implemented and gated
+
+Host: CROSBY (Windows; the Linux rows ran in the WSL mirror, and the krdbg fixture and golden work ran on both hosts)
+
+Changed: `..\krcompiler` `64424d4..54fbbe5` — `.cpp_except` as a fourth section in the KR232 assembler and object writer; backend `Unreachable`/`Invoke`/`LandingPad`/`Resume`, per-function descriptors and the pad-entry SP restore; `targets/kr232/runtime/eh.s` plus the weak `_Unwind_Resume`/`__krc_current_exception` split; `kKr232.has_eh` true; `-fno-exceptions`; the linker's canonical weak-symbol resolution; the M6 test rows and their fixtures; ADR 0065, D-054, the ABI appendix, the user manual and the plan matrix. This file: M2's `has_eh` checkbox flipped and M6 recorded; §7's M2 profile bullet flipped; `docs/platform-matrix.md` row 9 added; `scripts/check-family.ps1` compiler row count 1016 → 1030.
+
+Ran: Windows debug `PASS 1030/1030`, Windows release `PASS 1030/1030`; the Linux gate `PASS` on linux-gcc-debug 763/763, linux-gcc-release unit 376/376, linux-clang-debug 763/763 and linux-sanitize 763/763; the family gate `20 of 20 passed`, including the Linux half and krdbg's two-adapter suite 53/53; the M6 rows themselves execute on Windows where the KR232 VM is present (exceptions 42, cleanup 42, uncaught 134, weak override 97, pad-entry SP restore 26, cross-TU 37, catch forms 42, missing-`eh.s` link failure, no-`.cpp_except`).
+
+Found: (1) `catch (T e)` is rejected by IRGen on every target, KR32 included, so the ADR claim was wrong; the owner approved reference-only handlers and plan 0.20 records the correction. (2) A duplicate weak `_ZTI` kept two addresses because the linker resolved relocations against each object's own copy; the resolver now canonicalises Global/Weak symbols, which also fixes cross-TU typeinfo identity on KR32. (3) `krc -c --target kr232` hangs on a translation unit with no function (even empty input); it reproduces on the pre-change tree, is unrelated to M6, and is reported rather than fixed. (4) The EH work exposed two backend defects: `_ZTI`'s base-class word was zeroed by the vtable reserved-word rule, and an aggregate-returning `Invoke` got no sret destination.
+
+Failed: nothing on the gated revision.
+
 
 ### 2026-11-22T19:49:28-08:00 — M0: README added, sibling remotes checked
 
