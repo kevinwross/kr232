@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| Status | **Approved 0.18** — thirteen scope decisions accepted (eight in §2, five in §12), every section reviewed, and the cross-document check applied. Approved on 2026-11-22 as the implementation basis for M0–M3, with M4 and M5 approved from the same plan; all six milestones are complete, recorded in `kr232-impl.md` §12–§14 |
+| Status | **Approved 0.19** — fourteen scope decisions accepted (nine in §2, five in §12), every section reviewed, and the cross-document check applied. 0.18 was approved on 2026-11-22 as the implementation basis for M0–M3, with M4 and M5 approved from the same plan; all six milestones are complete, recorded in `kr232-impl.md` §12–§14. The owner accepted 2.9 and the M6 entry in §15 on 2026-11-28, which is the Q5-A follow-up ADR 0065 required: the exception work now has a milestone, a task list and an exit gate, and the two `has_eh` statements flip in the change that enables the code, not in this document |
 | Date | 2026-11-22T19:50:32-08:00 |
-| Approved against | `kr232-isa.md` 0.4 and `kr232-devices.md` 0.4, 2026-11-22 |
-| Basis | `kr232-isa.md` 0.4, `kr232-devices.md` 0.4, `..\krcompiler\new-target-guide.md` (243 lines, revision `73611af`), `..\krdbg\krdbg-newtarget.md` (622 lines) |
-| Authoritative for | milestone scope, order, and exit criteria for kr232 1.x |
+| Approved against | `kr232-isa.md` 0.4 and `kr232-devices.md` 0.4 on 2026-11-22 for 0.18; `kr232-isa.md` 1.0 and `kr232-devices.md` 1.0 — both frozen at M3 — together with ADR 0065 and D-054, on 2026-11-28 for 0.19 |
+| Basis | `kr232-isa.md` 1.0 and `kr232-devices.md` 1.0, both frozen at M3, `..\krcompiler\new-target-guide.md` (243 lines, revision `73611af`), `..\krdbg\krdbg-newtarget.md` (622 lines) |
+| Authoritative for | milestone scope, order, and exit criteria for kr232 1.x, and for the post-1.x milestones §10 and §15 add |
 | Not authoritative for | instruction encodings (`kr232-isa.md`), device registers (`kr232-devices.md`), the ABI (`..\krcompiler\docs\abi-kr232.md`), debugger behaviour (`..\krdbg`) |
-| Open | §2 records the accepted scope decisions; §12 carries the two questions deferred to 2.0; no section is unreviewed |
+| Open | §2 records the accepted scope decisions, 2.9 included; §12 carries the two questions deferred to 2.0; no section is unreviewed and 0.19 is approved |
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
@@ -32,6 +32,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 | 0.16 | 2026-11-22 | Cross-document check: the four guest packages §11 commits to join M3, M5's user image is loaded by the emulator and entered at `0x08000000` with no entry word, and §3's device-map row names the ISA sections it means. |
 | 0.17 | 2026-11-22 | Approved as the implementation basis for M0–M3, against `kr232-isa.md` 0.4 and `kr232-devices.md` 0.4; the Basis and Open rows follow. |
 | 0.18 | 2026-11-22 | M0's identifier split corrected: ADR 0057 and `docs/symbols.md` record id 5, and the `kROTargetId` case moves to M2 with the profile row, because the constant cannot precede the enumerator. |
+| 0.19 | 2026-11-28 | §2 gains 2.9 — C++ exception handling, extending 2.8 and linking ADR 0065 (accepted, D-054) — and §15 gives that work an M6 home with an exit gate matching the ADR's §Tests list, including the weak-override and pad-entry SP rows. The two `has_eh` statements stay false in this change and flip in the one that enables the code, as §15 records. **Approved by the owner on 2026-11-28.** |
 
 ## 1. What 1.x is
 
@@ -42,13 +43,13 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 3. **A krcompiler backend** — profile, descriptor, sysroot bits, code generator, `crt0` and a libc subset, so C and C++ programs can be built.
 4. **A krdbg adapter** — `IDebugTarget` plus KDBG translation, assembly level first and source level second.
 
-The boundary that keeps 1.x small: **no ISA extensions**. The drafted instruction set is what 1.x implements (`kr232-isa.md` §15.53); 1.x runs programs in kernel mode, with the kernel that would make user mode useful in M5, after 1.x (§2). User mode itself is implemented and tested in M1; nothing in 1.x depends on a kernel existing.
+The boundary that keeps 1.x small: **no ISA extensions**. The drafted instruction set is what 1.x implements (`kr232-isa.md` §15.53); 1.x runs programs in kernel mode, with the kernel that would make user mode useful in M5, after 1.x (§2). User mode itself is implemented and tested in M1; nothing in 1.x depends on a kernel existing. C++ exception handling is post-1.x work as well: it lands in M6, on M3's backend and runtime (§2.9, §15), and needs no ISA change and no kernel.
 
 Not in 1.x: interrupts, paging, 64-bit integers, bit operations, indexed addressing, run-time type information, an operating system, a userland, storage or networking.
 
 ## 2. Scope decisions (accepted)
 
-The owner accepted all eight on 2026-11-22. Each row states the decision and what the rejected answer would have cost.
+The owner accepted 2.1–2.8 on 2026-11-22 and 2.9 on 2026-11-28, as part of 0.19. 2.9 extends 2.8 rather than reopening it. Each row states the decision and what the rejected answer would have cost.
 
 | # | Decision | Accepted choice | Rejected alternative |
 |---|---|---|---|
@@ -60,6 +61,7 @@ The owner accepted all eight on 2026-11-22. Each row states the decision and wha
 | 2.6 | Container and identifiers | `.kr232` container; **one** target id, `5`, carried by both KRO and KDBG | Reusing 4 collides with KR216's shipped id and writes the wrong target into every kr232 object and `.kdbg` |
 | 2.7 | Optimisation level shipped | `-O0`; `-O1` is measured, not assumed (ADR 0049 precedent) | `-O1` in 1.x adds the register-allocator work KR32 carries and KR16 declined |
 | 2.8 | C++ polymorphism and RTTI | Virtual dispatch in; `has_rtti` false, the typeinfo word reserved, no `__krc_dynamic_cast` | Without the reserved word, adding RTTI later moves every virtual slot; shipping `dynamic_cast` needs a runtime helper no 1.x program calls |
+| 2.9 | C++ exception handling, extending 2.8 | Complete EH with KR32's semantics, as ADR 0065 (accepted, D-054) fixes it: `has_eh` true, so IRGen emits cleanup landing pads; a 32-bit `.cpp_except` descriptor — magic `0x48453233`, `func_start`, `func_end`, `region_count` and `{start_pc, end_pc, landing_pad}` per region, **no** `frame_size` — emitted for every function that contains an `invoke`; landing pads entered with the exception object in **R2** and its typeinfo in **R3**, after a prologue that restores `SP = FP − (frame_size + 4 × popcount(ENTER mask))`; the unwinder in `targets/kr232/runtime/eh.s`, with `_Unwind_Resume` and `__krc_current_exception` in `fileio_full.s` defined **weakly** and overridden by the strong `eh.s` definitions; an uncaught exception exits **134**. The `has_eh` statements flip in the change that enables the code, not here (the M6 entry in §15) | A target-specific diagnostic that refuses `throw` and keeps `has_eh` false is a refusal, not the feature; KR32's record with `frame_size` writes a field the fixed chain never reads for stepping, and the pad restores SP from emitted code instead; KR216's 16-bit design imports 16-bit conventions into a 32-bit target (ADR 0065, Alternatives considered) |
 
 ## 3. Contracts this plan cannot move
 
@@ -81,8 +83,11 @@ The owner accepted all eight on 2026-11-22. Each row states the decision and wha
 | M3 | Code generator, runtime, sysroot | krcompiler | A C, a C++ and a drawing program build, run and match their status, output and frame; `-S` output is byte-identical; the compiled program stops in krdbg; determinism and KDBG invariants pass; **ISA 1.0 and devices 1.0 freeze** |
 | M4 | krdbg adapter | krdbg | Adapter tests, golden, boundary check and host gate pass |
 | M5 | Kernel and user mode | kr232 | A user program runs under protection and is debuggable (after 1.x) |
+| M6 | C++ exception handling | krcompiler, kr232 | Complete EH with KR32's semantics; every row of the exit gate in §15 runs, and the suite is green on Windows and Linux (post-1.x, on M3's backend) |
 
 M0–M4 are 1.x; M5 lands after it. M1 must land before M2, because krcompiler's executed tests need a VM (`new-target-guide.md` §6). M2 before M3, because a backend without an assembler emits text nobody can run. M4 starts at M1, at assembly level, and completes after M2, before M3: its fixture, its no-debug-info case and its golden are all container images, which only M2's assembler and writer produce.
+
+M6 is post-1.x and depends on M3's backend and runtime, not on M5: an exception is caught in kernel mode like every other 1.x program, so nothing in M6 needs the kernel, and M6 can start once M3's gate is green.
 
 ## 5. M0 — contracts and identifiers (documentation only)
 
@@ -251,3 +256,20 @@ Neither question held the freeze, and both answers are in the drafts: §18 of th
 - A C program, a C++ program and a drawing program built by `krc --target=kr232 -O0` run under `kr232` with the expected status, terminal output and frame.
 - The same programs load in krdbg at source level, with line breakpoints, locals, a call stack and the framebuffer panel — including the compiler's output, which M3's gate checks rather than leaving to M4, since M4 precedes it.
 - Every gate in §4's table and every milestone's exit gate has been run and reported; a skipped gate is named as skipped.
+
+## 15. M6 — C++ exception handling (post-1.x)
+
+ADR 0065 (`..\krcompiler\docs\decisions\0065-kr232-exceptions.md`, accepted 2026-11-28, D-054) fixes the design; this milestone gives that design a task list, an owner and a gate. It is post-1.x because 1.x froze without it — §1's out-of-scope list names run-time type information, not exceptions, and §2.9 records the decision — and it depends on M3's backend and runtime, not on M5: an exception is caught in kernel mode like every other 1.x program, so nothing here needs the kernel. The section sits after §14 because §11–§14 describe a closed 1.x and this milestone is not part of it; the M6 row in §4 is what the milestone table promises, and this section is where that promise is kept.
+
+**Deliverables**
+
+- **Backend** (`..\krcompiler\src\backend\kr232_backend.cpp`): `Unreachable` as a terminating instruction instead of the current "opcode N is not implemented yet"; `Invoke`, with the recorded EH region and its normal edge, the abnormal edge entered by the unwinder; `LandingPad`, whose first instructions restore `SP = FP − (frame_size + 4 × popcount(ENTER mask))` before any call — emitted code, since the backend computes both operands for its own frame layout, one encoding being `ld rX, #-(delta)` then `add r15, r13, rX` — and which then copies the exception object and its typeinfo from R2/R3 into the reserved 8-byte EH scratch slot; `Resume`, calling `_Unwind_Resume`. Function prologues carry the scratch slot only where a pad exists.
+- **Capability**: `kKr232.has_eh` true, which is what makes IRGen emit cleanup landing pads; `-fno-exceptions` still produces no `.cpp_except` section and no unwinder dependency.
+- **Descriptor**: a 32-bit `.cpp_except` record — magic `0x48453233`, `func_start`, `func_end`, `region_count`, then `{start_pc, end_pc, landing_pad}` per region, with `end_pc` inclusive — emitted for every function that contains an `invoke`, and carrying **no** `frame_size`.
+- **Assembler and object writer** (`..\krcompiler\src\asm\kr232_assembler.cpp`, `kr232_object.cpp`): `.cpp_except` as a fourth allocated, read-only section, with `.weak` symbol bindings; the linker already merges the section by name, defines `__krc_eh_start` and `__krc_eh_end` around it, and keeps it through section GC.
+- **Runtime** (`targets/kr232/runtime/eh.s`): `__cxa_throw`, `_Unwind_Resume`, `__krc_eh_lookup(pc)` and the walk — find the descriptor covering the PC; on a match enter the pad with R2 = `header + 16` and R3 = the header's typeinfo, otherwise step `R9 = [R8 + 4]`, `R8 = [R8]`, exiting **134** when R8 reaches 0. R8 is loaded from R13 and R9 from `[SP]`; both are the unwinder's own state, not ABI registers.
+- **Weak split** (`targets/kr232/runtime/fileio_full.s`): `_Unwind_Resume` and `__krc_current_exception` stay, defined **weakly**; `eh.s` defines both strongly and the linker's strong-over-weak rule picks the unwinder when it is linked. The consumers that link `libc_full` without `eh.s` today — `examples/stng/build.cmake`, `..\krdbg\scripts\build-startrekng-kr232.ps1` and `..\krcompiler\cmake\BuildAndRunStartrekng.cmake` — keep working unchanged.
+- **ABI and documentation**: `..\krcompiler\docs\abi-kr232.md` gains the exception section — descriptor, pad registers, header layout, terminate status; `..\krcompiler\docs\krc-user-manual.md`'s KR232 exception-runtime row names `targets/kr232/runtime/eh.s` instead of "not applicable"; `..\krcompiler\plan.md` §6.3 gains the KR232 row; `docs/platform-matrix.md` gains the rows this milestone adds.
+- **The two capability statements flip in the implementing change**, neither before nor after it: §7's M2 `TargetProfile` bullet, which lists `has_eh` among the false flags, and `kr232-impl.md`'s M2 checkbox list, which records the same flags as complete. Both say `has_eh` false until the code enables it, and both change in the commit that turns it on.
+
+**Exit gate.** Every row of ADR 0065 §Tests runs rather than merely registering. The exceptions rows: `krc_link_exceptions_kr232` with `krc_run_exceptions_kr232`, and `krc_link_exception_cleanup_kr232` with `krc_run_exception_cleanup_kr232`, where a destructor runs while the exception propagates and the handler observes the value. The semantic rows: catch by value, by reference and by `const` reference; nested frames; `rethrow`; an exception caught in a different translation unit; an uncaught exception exiting **134**. The split rows: a program built with `-fno-exceptions` has no `.cpp_except` section and no link failure; a throwing program linked without `eh.s` fails at link with `undefined symbol '__cxa_throw'`; a program linking both `fileio_full` and `eh.s` unwinds to its handler with a distinct status rather than exiting 1 at the trap stub, which is the row that proves the linker preferred the strong definition. The stack rows: a handler that calls a function, and a cleanup pad whose destructor calls one, both assert an expected status after the call — the coverage that fails if the pad-entry SP restore is missing. The determinism and suite rows: `-S` and image output byte-identical across MSVC, GCC and Clang; the existing suite, the Windows gate and the Linux rows green, with both `has_eh` statements flipped.
