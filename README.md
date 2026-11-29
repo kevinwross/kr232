@@ -4,32 +4,48 @@ A 32-bit teaching virtual machine: `kr216` 1.0 widened to 32-bit registers and a
 space, with a protected kernel mode and a host-rendered display, console, keyboard and graphics
 command set shaped after `kr32`.
 
-**Status.** The specification was approved on 2026-11-22. Implementation is at M0: the contracts are
-being written, and nothing runs yet.
+**Status.** The machine is implemented and the two drafts are frozen: `kr232-isa.md` and
+`kr232-devices.md` are at 1.0, tagged `isa-1.0` and `devices-1.0`; milestones M0–M5 are complete.
+The Windows debug gate builds the emulator, the disassembler and the guest kernel, and runs 13
+CTest rows, the kernel and package rows included.
 
 | Document | Version | Holds |
 |---|---|---|
-| [kr232-isa.md](kr232-isa.md) | 0.4 | the machine: registers, encodings, traps, the memory map, `SYS` |
-| [kr232-devices.md](kr232-devices.md) | 0.4 | device registers, the display, the guest packages |
-| [kr232-plan.md](kr232-plan.md) | 0.17 | milestone scope, order and exit criteria |
+| [kr232-isa.md](kr232-isa.md) | 1.0 | the machine: registers, encodings, traps, the memory map, `SYS` |
+| [kr232-devices.md](kr232-devices.md) | 1.0 | device registers, the display, the guest packages |
+| [kr232-plan.md](kr232-plan.md) | 0.18 | milestone scope, order and exit criteria |
 | [kr232-impl.md](kr232-impl.md) | 0.1 | tasks, commands, hosts, the log and gate records |
 
 ## Check it
 
-Node is the only requirement, and the lint is the only executable check in this repository:
+The spec lint is the check that the two drafts still agree with each other. Node is its only
+requirement:
 
 ```sh
 node tools/check-isa.mjs
 ```
 
-It prints one line and exits 0 when the two drafts agree with each other: Appendix A's encoding
-vectors round-trip, Appendix B covers every first byte, Appendix C tiles the 4 GiB map, both device
-page tables tile their window, and every table is well formed.
+It prints one line and exits 0 when Appendix A's encoding vectors round-trip, Appendix B covers
+every first byte, Appendix C tiles the 4 GiB map, both device page tables tile their window, and
+every table is well formed.
 
 ## Build it
 
-There is no build yet. `kr232` arrives with M1, and the implementation plan carries its commands,
-its presets and its hosts.
+The host build needs CMake 3.28 or newer, Ninja, and MSVC on Windows or GCC on Linux. The guest
+kernel and the test fixtures also need `krc` and `krld` from the sibling `krcompiler` tree. From a
+Visual Studio developer environment on Windows:
+
+```sh
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug -j 10
+ctest --preset windows-msvc-debug
+```
+
+`scripts/gate-windows.ps1` is the one-command gate: it runs the lint, configures and builds the
+host tree, runs the default suite, and with `-Krc` and `-Krld` it also builds the kernel tree and
+runs its 13 rows. On Linux, `bash scripts/gate-linux.sh linux-gcc-debug` runs the same checks
+against `krc` and `krld` on `PATH`. `AGENTS.local.md` carries the host and toolchain notes;
+`kr232-impl.md` §1 carries every preset and the mirror rule.
 
 ## Read next
 

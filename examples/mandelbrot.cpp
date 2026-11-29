@@ -13,8 +13,9 @@
  *   krc --target=kr232 -c targets/kr232/runtime/gfx.c -o build/gfx.o
  *   krc --target=kr232 -c targets/kr232/runtime/display.c -o build/display.o
  *   krc --target=kr232 -c targets/kr232/runtime/display_call.s -o build/display_call.o
+ *   krc --target=kr232 -c targets/kr232/runtime/input.c -o build/input.o
  *   krld --entry=_start build/crt0.o build/mandelbrot.o build/gfx.o \
- *       build/display.o build/display_call.o -o build/mandelbrot.kr232
+ *       build/display.o build/display_call.o build/input.o -o build/mandelbrot.kr232
  *
  * Run headless with input q after the plot:
  *   kr232 vm build/mandelbrot.kr232 --input q --frame-hash
@@ -23,6 +24,7 @@
 #include <krc/display.h>
 #include <kr232/fb.h>
 #include <kr232/gfx.h>
+#include <kr232/input.h>
 
 #include <stdint.h>
 
@@ -161,6 +163,12 @@ int main(void) {
             break;
         }
         if (key == DISPLAY_END_OF_INPUT) {
+            break;
+        }
+        /* A framebuffer program may be driven from the keyboard page rather than
+           the terminal queue; accept q there too. */
+        const unsigned event = input_next();
+        if (event != KR232_NO_EVENT && (event & 0xFFu) == (unsigned)'q') {
             break;
         }
     }

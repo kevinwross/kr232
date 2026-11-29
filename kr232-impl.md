@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Approved 0.1** — approved by the owner on 2026-11-22 as the implementation plan for M0–M5. Implementation starts at M0; no box is ticked yet |
+| Status | **Approved 0.1** — approved by the owner on 2026-11-22 as the implementation plan for M0–M5. All six milestones are complete; §12 carries their state, §13 the log and §14 the gate records |
 | Date | 2026-11-22T19:20:06-08:00 |
-| Basis | `kr232-plan.md` 0.17 (approved), `kr232-isa.md` 0.4, `kr232-devices.md` 0.4 |
+| Basis | `kr232-plan.md` 0.18 (approved), `kr232-isa.md` 1.0, `kr232-devices.md` 1.0 |
 | Authoritative for | task order, checklists, build and test commands, hosts, the log and every gate record for M0–M5 |
 | Not authoritative for | milestone scope, order and exit criteria (`kr232-plan.md` §4–§10), instruction encodings (`kr232-isa.md`), device registers (`kr232-devices.md`) |
 | Repositories | `kr232` (this), `..\krcompiler`, `..\krdbg`; `..\kr216`, `..\kr32` and `..\kr16` are **read-only reference** |
@@ -31,12 +31,12 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 **Per-repository commands.** These are the shapes the repositories already use; the first task of each milestone confirms them and the log records the exact line run.
 
-`kr232` (from M1, once it has a build):
+`kr232`:
 
 ```sh
-cmake --preset windows-msvc          # or linux-wsl, linux-arm64
-cmake --build --preset windows-msvc -j 10
-ctest --preset windows-msvc
+cmake --preset windows-msvc-debug    # or linux-gcc-debug, linux-arm64-release
+cmake --build --preset windows-msvc-debug -j 10
+ctest --preset windows-msvc-debug
 node tools/check-isa.mjs             # after every document edit, on every host
 ```
 
@@ -56,7 +56,7 @@ cmake --build --preset windows-msvc -j 10
 ctest --preset windows-msvc
 ```
 
-**BitWhiz.** The checkout is a clone of each repository under `~/repos/<name>`. A run is `git pull --ff-only`, then configure if `CMakeLists.txt` or `CMakePresets.json` changed, then `cmake --build --preset <arm64 preset> -j 4` and `ctest --preset <arm64 preset>`. Golden-image tests are excluded there, as `kr232-plan.md` §13 requires; a green ARM64 row says nothing about a surface hash and the log says so when it is quoted.
+**BitWhiz.** The checkout is a clone of each repository under `~/repos/<name>`. A run is `git pull --ff-only`, then configure if `CMakeLists.txt` or `CMakePresets.json` changed, then `cmake --build --preset <arm64 preset> -j 4` and `ctest --preset <arm64 preset>`. The ARM64 row runs the same 13 rows as x64, goldens included; the last recorded result is in §14.
 
 **No network installs.** A missing compiler, SDK or package manager is reported and the row is recorded as not run; nothing is downloaded, vendored or placed in a repository.
 
@@ -359,9 +359,11 @@ The kernel's entry and return, the syscall table's validation, protection from u
 | M0 | complete — gate recorded 2026-11-22T20:07:37-08:00 | M0 |
 | M1 | complete — 11 of 11 tasks | met 2026-11-22T21:01:09-08:00 |
 | M2 | complete — 12 of 12 tasks | met 2026-11-22T22:05:00-08:00 on Windows and WSL; merged as krcompiler e441d06 |
-| M3 | 15 of 15 tasks — varargs is deferred, its four parts named in §14; `libc`'s console path and SYS stubs are in | recorded 2026-11-23T19:20:00-08:00; ISA 1.0 and devices 1.0 tagged |
+| M3 | complete — 15 of 15 tasks; the varargs/FP task closed at 2026-11-24T10:30, after the gate below was recorded | recorded 2026-11-23T19:20:00-08:00; ISA 1.0 and devices 1.0 tagged |
 | M4 | 14 of 14 tasks — the ARM64 row passes rather than excluding, and the demo loads by both paths | recorded 2026-11-23T20:50:00-08:00 |
 | M5 | 7 of 7 tasks — kernel, syscall table, `--user`, the user program, protection, krdbg kernel support and both deferred questions | recorded 2026-11-24T04:30:00-08:00 |
+
+**Current state.** All six milestones are complete, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The kernel-enabled Windows suite registers 13 rows and passed 13 of 13 on 2026-11-27, the kernel and package rows included; `node tools/check-isa.mjs` is green. That run used the configured `build/gate-kernel` tree because the gate's fresh configure stalled before it completed.
 
 ## 13. Log
 
@@ -3164,6 +3166,11 @@ Suites: krcompiler **38 of 38** kr232 rows, `krc_tests` **3704** assertions, kr2
 
 - **2026-11-28T11:25:43-08:00** — **The family counts follow the pulled suites.** krdbg registers four rows now (a settings row was added upstream) and kr216's debug suite registers 62; `check-family.ps1` still asserted 3 and 60.## 14. Gate verification
 
+The gate records in this section are M3, M0 and M1. M2, M4 and M5 are recorded as the milestone
+summaries in §13, headed `M2 — profile, assembler, object writer, disassembler, container`,
+`M4 — the krdbg adapter` and `M5 — kernel and user mode`. Entries after M1 in this section are later
+log entries that were appended to the end of the file; they remain log, not gate records.
+
 ### M3 — the code generator, runtime and freezes
 
 Host: CROSBY (Windows). Recorded 2026-11-23T19:20:00-08:00.
@@ -3184,6 +3191,8 @@ Host: CROSBY (Windows). Recorded 2026-11-23T19:20:00-08:00.
 **ISA 1.0 and devices 1.0 are frozen here.** `kr232-isa.md` and `kr232-devices.md` carry status **Frozen 1.0**, §18 and §14 are retitled **Deferred to 2.0**, and the tags `isa-1.0` and `devices-1.0` mark this revision.
 
 Two M3 tasks remain open and are **not** claimed by this gate: the varargs/FP conventions (the FP path traps with `fp = 0` after a callee returns, recorded in earlier entries) and `libc.c`'s SYS stubs, which the file itself defers until a kernel exists.
+
+**Update.** Both tasks closed after this block was recorded: the varargs/FP task at 2026-11-24T10:30 (log, §13), with the M3 checklist reaching 15 of 15, and `libc`'s console path and SYS stubs with it. The block above is the gate as it ran on 2026-11-23 and is not reticked.
 
 ### 2026-11-22T20:07:37-08:00 — M0 gate (Windows x64)
 
@@ -3381,5 +3390,93 @@ suppressed for that run. The CLI usage names the new meaning. New CTest
 print. Verified: `windows-msvc` builds clean; the full Windows suite is 12/12,
 including `kr232_cli_zero_max_steps`.
 - **2026-11-25T00:13:11-08:00** — **`--console` turns stdin and stdout into the guest console.** `Devices` gained `set_console_input_refill` and `set_console_output_sink`; the page-2 data register calls the refill only when its queue is empty, so a guest read blocks where a terminal would wait. The emulator reads one line from `std::cin`, queues it with a newline, and writes each console byte through to stdout and flushes. The `halted status`/`stopped` line goes to stderr in this mode so the console stream stays the guest's own. A guest that echoed a line through page 2 produced it unchanged and halted 0. Verified: `windows-msvc-debug` builds clean; the full Windows suite is 12/12.
-- **2026-11-28T14:19:05-08:00** — `krc_cycles()` is in `crt0.s` and `crt0_user.s` as `rdcycle; ret`, exposing the ISA's user-mode cycle counter to C as `<krc/cycles.h>`.
 
+### 2026-11-27T07:18:32-08:00 — Documentation reconciled with the implementation
+
+Host: CROSBY (Windows 11, x64). No build completed after the comment edits; see Failed.
+
+Changed: `README.md`, `AGENTS.md`, `AGENTS.local.md`, this file, `docs/platform-matrix.md` and `targets/kr232/README.md`; stale contract comments in `include/kr232/decoder.h`, `include/kr232/devices.h`, `include/kr232/machine.h`, `src/main.cpp` and `src/devices.cpp`; the CLI help now names the debug instruments; comment corrections in `scripts/gate-windows.ps1`, `scripts/gate-linux.sh` and `scripts/check-arm64.ps1`.
+
+Ran: `node tools/check-isa.mjs` → `ok: 81/81 vectors; Appendix B covers 0x00-0xFF; Appendix C tiles 4 GiB; 13 device page rows tile the window; tables well-formed`. `ctest --test-dir build/gate-kernel -j 10` → **13 of 13 passed**, the kernel and package rows included. `ctest --preset windows-msvc-debug` → 2 of 2 passed before the comment edits. `cl /nologo /std:c++20 /EHsc /Iinclude /W4 /permissive- /Zc:__cplusplus /Zs src/main.cpp` → clean; that is the only functional source edit and it parses.
+
+Failed: the rebuild after the comment edits did not complete. With the VS 18 paths set directly, Ninja sat idle with no compiler child; `Launch-VsDevShell.ps1` and `Enter-VsDevShell` were denied the dotnet named pipe by the sandbox. The edited sources are therefore **not build-verified**; the source changes are comments and the CLI help string.
+
+Gated: proposed corrections to `kr232-isa.md` (Applies-to row and §15.2's three-word frame), `kr232-devices.md` (Applies-to and Open rows, §10's RAM range) and `kr232-plan.md` (§13's golden exclusion) await owner approval.
+
+Next: approve or reject the gated diffs, then fix the code findings in the review and rebuild.
+
+### 2026-11-27T22:28:35-08:00 — The display is stdio; the console is the debug serial
+
+Host: CROSBY (Windows 11, x64). M7 display/stdio adoption for kr232 (task-25).
+
+Changed: `include/kr232/devices.h` and `src/devices.cpp` — the terminal page is now a
+register front end over the shared host text display from the installed `krc::display`
+package: `Devices` owns `std::optional<krc::display::TextDisplay>`, DATA writes become
+display cells with the fixed 16-colour palette mapped to XRGB8888, the grid follows the
+committed framebuffer mode, CONTROL bit 0 is cursor visibility (reset 1, matching §12's
+"cursor at home and visible"), COMMAND 1/2 clear and reset, COLOR recolours only new
+cells, and newline/CR/backspace/tab/wrap/scroll come from the shared display.
+`Devices::display()` plus the `terminal_read_byte`/`set_terminal_input_refill`/
+`close_terminal_input`/`set_terminal_output_sink` host side replace the private grid.
+`include/kr232/machine.h` exposes `Machine::display()` and `push_display_key/text/click`
+for the debugger adapter. `CMakeLists.txt` requires the installed `krc-display` package
+(prefix derived from `KR232_KRC`/`KRG_PREFIX`/`../build/family-prefix` or set with
+`KR232_KRC_PREFIX`), links it PUBLIC from `kr232::core`, and its install config uses
+`find_dependency(krc-display)`. `src/machine.cpp` and `src/main.cpp` route SYS write fd 1
+to the terminal page and SYS read fd 0 to the host line editor and key queue (0 bytes is
+end of input, -1 is "nothing typed yet"); `--input` feeds display input, `--console`
+reads display input from stdin and writes display output to stdout, and `--transcript`
+prints the debug serial bytes then the display grid. `targets/kr232/kernel/kernel.s`
+relays the user-mode write to the terminal page after validating the user range and the
+read to the host display after the same validation.
+
+Runtime: `targets/kr232/runtime/{libc.c,libc_user.c,libc_full.c,fileio_full.s,cons.c,
+cons_user.c}` and `sysroot/kr232/include/kr232/cons.h` in the compiler tree. `krc`'s
+stdio now reaches the display: `getchar`/`getc`/`fread(stdin)` poll SYS read until a
+byte or end of input, `getchar` maps the closed display source to -1, and the `cons`
+package is the screen console (the terminal page), not page 2. The console page is the
+debug serial stream and stdio does not write it.
+
+Tests: `tests/test_devices.cpp` and `tests/test_machine.cpp` re-recorded deliberately —
+a terminal write is asserted in the shared display and not on the console; SYS 1/2 cover
+display output/input, not-ready versus end of input, and line-editor completion; the
+machine's display/input accessors are asserted. New fixture `tests/fixtures/display-stdio.c`
+and CTest row `kr232_display_stdio` (printf + getchar; `--input Z` yields grid
+`first=Z second=eof`, no input yields `first=? second=eof`). `cmake/CheckKr232Kernel.cmake`
+checks display text and keeps a separate debug-serial check;
+`cmake/CheckKr232UserPackages.cmake` checks the display grid. The kernel tree now
+registers 14 rows. `scripts/gate-windows.ps1`, `scripts/gate-linux.sh`,
+`scripts/check-arm64.ps1` pass the compiler prefix and assert 14 rows where they asserted
+13.
+
+Docs: `kr232-devices.md` §1/§4/§5.4/§7/§11.4/§12 state the display is standard
+input/output and the console page is the debug serial stream (the terminal mirror is
+gone). `kr232-isa.md` is untouched: it is frozen 1.0, and its §13 descriptor wording and
+§15.55 mirror decision now describe the pre-split machine. **A pending ISA revision must
+move descriptors 0/1 to the display streams and retire §15.55's mirror; until that
+revision lands, `kr232-devices.md` is the current contract and the ISA's wording is
+known stale rather than silently correct.**
+
+Ran: `node tools/check-isa.mjs` → `ok: 81/81 vectors; ... 13 device page rows tile the
+window; tables well-formed`. `pwsh scripts/gate-windows.ps1 -Krc ... -Krld ...` →
+`kr232_tests: 95 case(s), 0 failed check(s)`, default CTest 2/2, kernel tree 14/14 rows,
+`GATE KR232: PASS`. `windows-msvc-release` builds and its 95 unit cases pass. Frame
+hashes are unchanged and no golden was re-recorded: kernel-gate `dddcd2efdafe5925`,
+kernel-draw `1628b6c37bf7a2ad`, blank `cbf29ce484222325`, kernel-calls `f6b786175f12b425`.
+A separate consumer project linking only the installed `kr232::core` and `krc-display`
+packages built and ran (`consumer ok: cell=81 fg=ffaaaaaa rows=30 cols=80`), which also
+caught that `include(GNUInstallDirs)` ran after `target_include_directories`, leaving no
+`INTERFACE_INCLUDE_DIRECTORIES` in the export; both are fixed. After the display ABI v2
+batch landed, the shared KRCompiler tree was rebuilt with the final kr232 runtime and
+`ctest -C Debug -R kr232` → **45 of 45 passed** (including `krc_kr232_runtime`,
+`krc_kr232_packages`, `krc_kr232_run_transcript`, `krc_kr232_run_cons`,
+`krc_run_test_compiler_kr232`, `krc_run_startrek_kr232` and both startrekng script rows);
+no KRCompiler test row was added, renamed or skipped, and `tests/CMakeLists.txt` needed
+no kr232 edit (evidence: `build/evidence/TASK-25-evidence.md`).
+
+Next: krdbg's kr232 adapter/DISPLAY wiring and fixture regeneration are task-26's; the
+kr232 subdirectory now needs the `krc-display` package in krdbg's prefix, and the old
+`session.kr232` COM fixture wrote through the cons package the split moved to the
+display.
+
+- **2026-11-28T14:19:05-08:00** — `krc_cycles()` is in `crt0.s` and `crt0_user.s` as `rdcycle; ret`, exposing the ISA's user-mode cycle counter to C as `<krc/cycles.h>`.

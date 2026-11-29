@@ -8,7 +8,7 @@
 -->
 # AGENTS.md — kr232
 
-kr232 is the specification of a 32-bit teaching virtual machine: `kr216` 1.0 widened to 32-bit registers and a 4 GiB address space, plus a protected kernel mode and a host-rendered display, console, keyboard and graphics command set shaped after `kr32`. This repository holds the two drafts — `kr232-isa.md` 0.4 and `kr232-devices.md` 0.4 — their spec lint (`tools/check-isa.mjs`), `kr232-plan.md` 0.17, approved on 2026-11-22 as the implementation basis for M0–M3, and `kr232-impl.md` 0.1, the approved task-level plan, log and gate record. The planned consumers are `kr232`, `kr232-dis`, and the krcompiler assembler/encoder and image loader; M0 is the current work. Read ISA §17–§18 and devices §13–§14 first: §17 is the authoritative diff from kr216, and the open questions there are what planning settles.
+kr232 is a 32-bit teaching virtual machine: `kr216` 1.0 widened to 32-bit registers and a 4 GiB address space, plus a protected kernel mode and a host-rendered display, console, keyboard and graphics command set shaped after `kr32`. This repository holds the frozen drafts — `kr232-isa.md` 1.0 and `kr232-devices.md` 1.0 — their spec lint (`tools/check-isa.mjs`), `kr232-plan.md` 0.18, the approved implementation basis, and `kr232-impl.md` 0.1, the task-level plan, log and gate record. The consumers are `kr232`, `kr232-dis`, and the krcompiler assembler/encoder and image loader. All six milestones, M0–M5, are complete; the Windows debug gate runs 13 CTest rows with the kernel and its packages. Read ISA §17–§18 and devices §13–§14 first: §17 is the authoritative diff from kr216, and the questions there are settled or deferred to 2.0.
 
 <!-- project:summary -->
 
@@ -19,6 +19,16 @@ kr232 is the specification of a 32-bit teaching virtual machine: `kr216` 1.0 wid
 # both device page tables tile the window, and every table is well-formed.
 # Exit 1 means an inconsistency; success prints a one-line summary.
 node tools/check-isa.mjs
+
+# Windows debug build and test, from a Visual Studio developer environment
+# (CMake, Ninja and cl are not on PATH in an ordinary shell). The gate runs the
+# lint and, with -Krc/-Krld, the 13 kernel-enabled rows; without them it runs
+# the hygiene rows and says the kernel rows were skipped.
+scripts/gate-windows.ps1 -Krc <krc.exe> -Krld <krld.exe>
+
+# Linux x64, from the ext4 mirror; krc and krld on PATH or named in KR232_KRC
+# and KR232_KRLD.
+bash scripts/gate-linux.sh linux-gcc-debug
 ```
 <!-- project:commands -->
 

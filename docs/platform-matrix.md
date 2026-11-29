@@ -17,7 +17,7 @@ the point of the column.
 | 3 | Windows x64 release | `cmake --preset windows-msvc-release` and `ctest` | optimised code paths, and that the compiler build type does not change results | not measured |
 | 4 | Linux x64 debug | `bash <repo>/scripts/gate-linux.sh` from `~/mirrors/<repo>` | a second compiler (GCC), a second libc, and case-sensitive paths | 15 s kr232, 13 s kr16, 40 s kr32, 3 s krdbg headless |
 | 5 | Linux x64 release | `cmake --preset linux-gcc-release` and `ctest` | the release configuration on a non-MSVC compiler | not measured |
-| 6 | Linux ARM64 | `ssh bitwhiz` and the same Linux gate, or `check-family.ps1 -Arm64` | a different word size and byte order do not change the bytes an image is made of | kr232 15/15 rows, compiler build about 6 min on four cores |
+| 6 | Linux ARM64 | `ssh bitwhiz` and the same Linux gate, or `check-family.ps1 -Arm64` | a different word size and byte order do not change the bytes an image is made of | kr232 13 rows registered, not re-timed since the fixture change; compiler build about 6 min on four cores |
 | 7 | Sanitizers | `linux-sanitize` preset in WSL | no undefined behaviour or leak in the code a test exercises | not measured |
 | 8 | Determinism across hosts | build the same image on Windows and BitWhiz, compare `sha256` | the artefact is a function of its sources, not of the host that built it | one kernel build per host, about 1 min each |
 

@@ -40,9 +40,11 @@ this file carries only what is specific to this repository.
 <!-- project:targets:start — generated from .dev-template.json targets; edit the Notes column, not the rows -->
 | Target | Architecture | Verified by | Notes (yours — preserved on update) |
 |---|---|---|---|
-| Windows | x64 | Not yet — spec only, nothing is built | Node v26.13.1 runs the spec lint; no compiler required |
-| Linux | x64 | Not yet — spec only, nothing is built | The lint is plain Node with no native dependency |
-| Linux (Raspberry Pi) | ARM64 | Not yet — spec only, nothing is built | Nothing native to build or ship yet |
+| Windows | x64 | Not yet — spec only, nothing is built | MSVC 14.52.37025, CMake 4.3.1 and Ninja; the 13-row suite passed 2026-11-27 |
+| Linux | x64 | Not yet — spec only, nothing is built | WSL Ubuntu 26.04, GCC 15.2.0; `scripts/gate-linux.sh linux-gcc-debug`. Last recorded run in `kr232-impl.md` §14 |
+| Linux (Raspberry Pi) | ARM64 | Not yet — spec only, nothing is built | BitWhiz, Raspberry Pi 5, aarch64, GCC 14.2.0; `scripts/check-arm64.ps1`, which asserts 13 rows. Last recorded run predates the 2026-11-26 fixture change |
+
+The **Verified by** column is generated from the DevTemplate target metadata and does not describe this repository's build; the Notes column and the Environment section below carry the current evidence.
 
 Target-specific notes:
 
@@ -59,18 +61,20 @@ Target-specific notes:
 
 ## Architecture boundaries
 
-- The two drafts are the authority for the machine. `tools/check-isa.mjs` reads them and depends on nothing else; they freeze as 1.0 at M3's gate, and implementation starts at M0 (plan §5).
+- The two drafts are the authority for the machine. `tools/check-isa.mjs` reads them and depends on nothing else; both are frozen at 1.0, tagged `isa-1.0` and `devices-1.0`, and the implementation follows them (plan §5).
 - `..\kr216` and `..\kr32` are reference only. Nothing here builds, imports, or copies from them; their documents are read, not depended on.
 
 ## Environment
 
-**Build entry point.** None. This repository has no build system; the only executable check is the spec lint, and Node is its only requirement.
+**Build entry point.** `scripts/gate-windows.ps1` on Windows and `scripts/gate-linux.sh` on Linux. Both run the doctor, the spec lint, configure, build and test. The Windows gate takes `-Krc` and `-Krld` to add the kernel tree and its 13 rows; without them it runs the two hygiene rows and says the kernel rows were skipped. The presets are `windows-msvc-debug`, `windows-msvc-release`, `linux-gcc-debug`, `linux-gcc-release` and `linux-arm64-release`.
 
-**Doctor.** None. `node tools/check-isa.mjs` is the check to run; it prints one line and exits 0 when the drafts are consistent.
+**Doctor.** `../krcompiler/scripts/doctor.ps1 -Repo kr232` on Windows and `../krcompiler/scripts/doctor.sh kr232 --need=krc,krld` on Linux. The gates call it; a missing tool stops the run before the first compile.
 
-**Toolchain.** Node v26.13.1 at `C:\Program Files\nodejs\node.exe`, found with `Get-Command node`. No compiler, SDK, or package manager is needed, and nothing is installed from this repository.
+**Shell.** Developer PowerShell for VS 18 is the preferred shell on Windows. It puts `cl`, `cmake`, `ctest` and Ninja on `PATH`; an ordinary PowerShell or `cmd` session has none of them.
 
-**Verified on** CROSBY **at** 2026-11-25: `node tools/check-isa.mjs` → exit 0, `ctest` in `build/windows-msvc` → 15 of 15 with the kernel and the package rows, and `scripts/check-arm64.ps1` → the same four suites pass on BitWhiz (aarch64).
+**Toolchain.** Windows: MSVC 14.52.37025 and Ninja from Visual Studio 18 Community, CMake 4.3.1 bundled with it, Node v26.13.1 at `C:\Program Files\nodejs\node.exe`, all resolved in Developer PowerShell for VS 18. WSL: Ubuntu 26.04, GCC 15.2.0, CMake 4.2.3, Ninja 1.13.2. BitWhiz: Raspberry Pi 5, Debian 13, aarch64, GCC 14.2.0, CMake 3.31.6. Guest code is built by `krc 0.2.0` and `krld` from the sibling `krcompiler` tree. Nothing is installed from this repository.
+
+**Verified on** CROSBY **at** 2026-11-27: `node tools/check-isa.mjs` → exit 0; the kernel-enabled suite in `build/gate-kernel` → **13 of 13 passed**, the kernel and package rows included. The gate script's fresh configure was stopped when it stalled, so this is the configured tree, not a clean configure. The Linux and ARM64 rows were last recorded in `kr232-impl.md` §14 and were not re-run in this pass.
 
 **What the lint covers, and what it does not.** `tools/check-isa.mjs` reads only `kr232-isa.md` and `kr232-devices.md`: Appendix A's vectors, Appendix B's first-byte map, Appendix C's 4 GiB tiling, the device page tables and the shape of every table. It does **not** read `kr232-plan.md` or `kr232-impl.md` — the plan's status row and §14's gate records are prose, kept true by review, and no command can tell you they have gone stale.
 
@@ -86,6 +90,7 @@ is updated when a row is added or a duration is measured.
 
 - `core.autocrlf=true` is set machine-wide. `.gitattributes` pins `* text=auto eol=lf`, so the index stays LF and every clone matches byte for byte; deleting that file reintroduces per-machine checkouts and makes the appendices compare differently.
 - `AGENTS.md` and `.agents/environment.md` say to run `node scripts/sync.mjs`, but `scripts/` is not in this repository. Run `node ..\devtemplate\scripts\sync.mjs` from here, or copy the script in first.
+- `scripts/gate-windows.ps1` without `-Krc` and `-Krld` registers only the two hygiene rows and reports the kernel rows as skipped. The 13-row suite is the kernel-enabled `build/gate-kernel` tree, not `build/windows-msvc`.
 
 ## WSL builds
 

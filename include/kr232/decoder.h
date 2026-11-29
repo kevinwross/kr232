@@ -51,10 +51,9 @@ struct Decoded {
     std::string text;            // canonical disassembly, lowercase
 };
 
-// Decodes one instruction from `bytes`, using `address` only to render a
-// PC-relative operand. A reserved or truncated encoding returns ok = false with
-// `length` set to the bytes consumed (0 when the first byte is not an opcode)
-// and a short reason in `text`.
+// Decodes one instruction from `bytes`. A reserved or truncated encoding
+// returns ok = false with `length` set to the bytes consumed (0 when the first
+// byte is not an opcode) and a short reason in `text`.
 [[nodiscard]] Decoded decode(std::span<const std::uint8_t> bytes);
 
 }  // namespace kr232

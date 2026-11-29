@@ -16,8 +16,9 @@ first line of `main`, so the source appears in the SOURCE panel.
   image rather than through the debugger's source chain.
 - `mandelbrot.cpp` -- plots the Mandelbrot set into the framebuffer with a full RGB
   colour wheel, presents it with `gfx_present()`, and waits for `q` on the display
-  key queue. It is kernel-mode C++ and needs `gfx.c` plus the display package
-  (`display.c` and `display_call.s`); build it by hand like `balanced-tree.cpp`.
+  key queue or keyboard page. It is kernel-mode C++ and needs `gfx.c`, the display
+  package (`display.c` and `display_call.s`) and `input.c`; build it by hand like
+  `balanced-tree.cpp`.
 
 `squares.c` and `letters.c` load and run from source. `balanced-tree.cpp` does not
 build through the debugger's chain because that chain links only the start-up and
