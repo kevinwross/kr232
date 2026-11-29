@@ -8,3 +8,7 @@ CMakeUserPresets.json
 .vscode/
 *.user
 *~
+
+# Generated example objects (krc -c -o <stem>.kro)
+/examples/*.kro
+/examples/stng/*.kro
