@@ -368,6 +368,17 @@ The kernel's entry and return, the syscall table's validation, protection from u
 
 ## 13. Log
 
+### 2026-11-29T08:50:00-08:00 — M6 handler-exit destruction completed
+
+Host: CROSBY (Windows)
+
+Changed: `..\krcompiler` IRGen only — a `catch.exit` landing pad now ends the catch on every handler-exit path: a new throw destroys the handler's locals and then the old exception object, a `return` interleaves cleanups with `__cxa_end_catch` innermost-first, and `throw;` keeps the exception alive for the outer handler. `exception_cleanup.cpp` and `kr232_catch_forms.cpp` pin the four paths with destructor-order digits. `-fno-rtti` and the cross-host determinism measurement landed in the same compiler batch; `scripts/check-family.ps1` now expects 1052 compiler rows.
+
+Ran: Windows debug `PASS 1052/1052`; the four-path KR232 and KR32 rows pass; targeted exception rows 13/13. The pre-existing ADR 0027 cleanup-pad base defect the work found (objects outside a try destroyed early; nested try pads can destroy a by-value handler parameter while it is in use) is recorded in ADR 0027 and ADR 0065 and not fixed.
+
+Failed: nothing on the combined tree.
+
+
 ### 2026-11-29T07:40:00-08:00 — M6 follow-ups: catch by value, exception destructor, hang and newline fixes
 
 Host: CROSBY (Windows; the Linux gate ran in the WSL mirror)
