@@ -42,7 +42,7 @@ this file carries only what is specific to this repository.
 |---|---|---|---|
 | Windows | x64 | Not yet — spec only, nothing is built | MSVC 14.52.37025, CMake 4.3.1 and Ninja; the 13-row suite passed 2026-11-27 |
 | Linux | x64 | Not yet — spec only, nothing is built | WSL Ubuntu 26.04, GCC 15.2.0; `scripts/gate-linux.sh linux-gcc-debug`. Last recorded run in `kr232-impl.md` §14 |
-| Linux (Raspberry Pi) | ARM64 | Not yet — spec only, nothing is built | BitWhiz, Raspberry Pi 5, aarch64, GCC 14.2.0; `scripts/check-arm64.ps1`, which asserts 13 rows. Last recorded run predates the 2026-11-26 fixture change |
+| Linux (Raspberry Pi) | ARM64 | Not yet — spec only, nothing is built | BitWhiz, Raspberry Pi 5, aarch64, GCC 14.2.0; `scripts/check-arm64.ps1`, which asserts 19 rows and appends the run to `../krcompiler/docs/arm64-test-log.md` on success. Last recorded run predates the 2026-11-26 fixture change |
 
 The **Verified by** column is generated from the DevTemplate target metadata and does not describe this repository's build; the Notes column and the Environment section below carry the current evidence.
 
@@ -75,6 +75,8 @@ Target-specific notes:
 **Toolchain.** Windows: MSVC 14.52.37025 and Ninja from Visual Studio 18 Community, CMake 4.3.1 bundled with it, Node v26.13.1 at `C:\Program Files\nodejs\node.exe`, all resolved in Developer PowerShell for VS 18. WSL: Ubuntu 26.04, GCC 15.2.0, CMake 4.2.3, Ninja 1.13.2. BitWhiz: Raspberry Pi 5, Debian 13, aarch64, GCC 14.2.0, CMake 3.31.6. Guest code is built by `krc 0.2.0` and `krld` from the sibling `krcompiler` tree. Nothing is installed from this repository.
 
 **Verified on** CROSBY **at** 2026-11-27: `node tools/check-isa.mjs` → exit 0; the kernel-enabled suite in `build/gate-kernel` → **13 of 13 passed**, the kernel and package rows included. The gate script's fresh configure was stopped when it stalled, so this is the configured tree, not a clean configure. The Linux and ARM64 rows were last recorded in `kr232-impl.md` §14 and were not re-run in this pass.
+
+**ARM64 log automation.** `scripts/check-arm64.ps1` runs the ARM64 suites over SSH and, on success, appends one entry to `../krcompiler/docs/arm64-test-log.md` in the format that repository's `docs/arm64-tester.md` §5 fixes: revision, date, host, preset, row counts, `krc_tests` assertions, the kr232/kr16/krdbg results, skipped rows and what stayed unverified. A failed run writes no entry, and an incomplete result refuses to write one. `-NoLog` prints the entry instead; `-LogPath` writes it elsewhere; `-SimulateOutput` exercises the formatter against saved output and may only write an explicit `-LogPath`.
 
 **What the lint covers, and what it does not.** `tools/check-isa.mjs` reads only `kr232-isa.md` and `kr232-devices.md`: Appendix A's vectors, Appendix B's first-byte map, Appendix C's 4 GiB tiling, the device page tables and the shape of every table. It does **not** read `kr232-plan.md` or `kr232-impl.md` — the plan's status row and §14's gate records are prose, kept true by review, and no command can tell you they have gone stale.
 
