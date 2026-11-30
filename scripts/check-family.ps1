@@ -77,7 +77,7 @@ New-Item -ItemType Directory -Force $logs | Out-Null
 $results = @()
 $failed = 0
 
-$compiler = [pscustomobject]@{ Name = 'krcompiler'; Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 1055; ExpectedRelease = 1055 }
+$compiler = [pscustomobject]@{ Name = 'krcompiler'; Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 1061; ExpectedRelease = 1061 }
 $consumers = @(
     [pscustomobject]@{ Name = 'kr32';   Gate = 'scripts/run-gate.ps1';     Preset = 'windows-msvc-debug'; Expected = 49; ExpectedRelease = 49 },
     [pscustomobject]@{ Name = 'kr16';   Gate = '';                        Preset = 'windows-ninja-debug'; Expected = 68; ExpectedRelease = 68 },
@@ -87,7 +87,7 @@ $consumers = @(
     # Four rows, measured: krdbg_unit, krdbg_version, platform_boundary and
     # krdbg_settings_persist. The adapters are opt-in and each adds at most one
     # row, so an expectation of 14 was a number from a suite that no longer exists.
-    [pscustomobject]@{ Name = 'krdbg';  Gate = '';                        Preset = 'windows-msvc'; Expected = 4; ExpectedRelease = 4 }
+    [pscustomobject]@{ Name = 'krdbg';  Gate = '';                        Preset = 'windows-msvc'; Expected = 5; ExpectedRelease = 5 }
 )
 
 # The Linux half needs nothing from the Windows waves, so it starts first and runs
