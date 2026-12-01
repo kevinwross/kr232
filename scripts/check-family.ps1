@@ -77,7 +77,7 @@ New-Item -ItemType Directory -Force $logs | Out-Null
 $results = @()
 $failed = 0
 
-$compiler = [pscustomobject]@{ Name = 'krcompiler'; Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 1198; ExpectedRelease = 1198 }
+$compiler = [pscustomobject]@{ Name = 'krcompiler'; Gate = 'scripts/gate-windows.ps1'; Preset = 'windows-msvc-debug'; Expected = 1205; ExpectedRelease = 1205 }
 $consumers = @(
     [pscustomobject]@{ Name = 'kr32';   Gate = 'scripts/run-gate.ps1';     Preset = 'windows-msvc-debug'; Expected = 49; ExpectedRelease = 49 },
     [pscustomobject]@{ Name = 'kr16';   Gate = '';                        Preset = 'windows-ninja-debug'; Expected = 68; ExpectedRelease = 68 },
