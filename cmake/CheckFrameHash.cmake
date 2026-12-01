@@ -11,7 +11,7 @@ string(STRIP "${expected}" expected)
 execute_process(
     # Enough steps for a drawing program to finish: a golden recorded mid-run
     # pins a frame the program never intended to commit.
-    COMMAND "${EXE}" vm "${IMAGE}" --max-steps 100000 --frame-hash
+    COMMAND "${EXE}" vm "${IMAGE}" --max-steps 100000 --kr232.frame-hash
     OUTPUT_VARIABLE output
     ERROR_VARIABLE errors
     RESULT_VARIABLE code)
@@ -30,7 +30,7 @@ endif()
 # anything is not a drawing: that is how two goldens were recorded against a
 # device whose clip rectangle clipped every pixel away.
 if(DEFINED BLANK_IMAGE AND NOT BLANK_IMAGE STREQUAL "")
-    execute_process(COMMAND "${EXE}" vm "${BLANK_IMAGE}" --max-steps 200 --frame-hash
+    execute_process(COMMAND "${EXE}" vm "${BLANK_IMAGE}" --max-steps 200 --kr232.frame-hash
                     OUTPUT_VARIABLE blank_output RESULT_VARIABLE blank_code)
     if(NOT blank_code EQUAL 0 OR NOT blank_output MATCHES "frame ([0-9a-f]+)")
         message(FATAL_ERROR "cannot measure the blank frame: ${blank_output}")

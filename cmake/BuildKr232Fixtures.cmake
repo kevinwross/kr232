@@ -48,6 +48,7 @@ endfunction()
 set(simple
     "user-exit42.s|user-exit42.kr232|--base=0x08000000"
     "user-echo.s|user-echo.kr232|--base=0x08000000"
+    "user-readcount.s|user-readcount.kr232|--base=0x08000000"
     "user-text.s|user-text.kr232|--base=0x08000000"
     "blank-flip.s|blank-flip.kr232|none"
     "kernel-gate.s|kernel-gate.bin|none")

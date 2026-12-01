@@ -45,20 +45,20 @@ if(NOT linked EQUAL 0)
     message(FATAL_ERROR "linking the package program failed:\n${link_error}")
 endif()
 
-set(run_args --transcript --frame-hash)
+set(run_args --kr232.transcript --kr232.frame-hash)
 if(DEFINED INPUT AND NOT INPUT STREQUAL "")
     # Display input the program reads back through cons_getc.
-    list(APPEND run_args --input "${INPUT}")
+    list(APPEND run_args --display-input "${INPUT}")
 endif()
 
-execute_process(COMMAND "${VM}" vm "${KERNEL}" --user "${image}"
+execute_process(COMMAND "${VM}" vm "${KERNEL}" --kr232.user "${image}"
                         ${run_args} --max-steps 200000
                 OUTPUT_VARIABLE output ERROR_VARIABLE error
                 RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "the package program exited ${result}:\n${output}${error}")
 endif()
-# The package's standard output is the display: --transcript prints the grid.
+# The package's standard output is the display: --kr232.transcript prints the grid.
 if(NOT output MATCHES "transcript:\n([^\n]*\n)*packages")
     message(FATAL_ERROR "the package program did not print through cons_puts:\n${output}")
 endif()

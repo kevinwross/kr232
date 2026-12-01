@@ -1,47 +1,108 @@
 #include <kr232/frame.h>
 #include <kr232/loader.h>
 #include <kr232/decoder.h>
-#include <span>
 #include <kr232/machine.h>
 #include <kr232/version.h>
 
-#include <cstdio>
-#include <deque>
-#include <iostream>
-#include <utility>
+#include <krc/vmcli/help.h>
+#include <krc/vmcli/parse.h>
+#include <krc/vmcli/schema.h>
+#include <krc/vmcli/spec.h>
+#include <krc/vmcli/version.h>
+
+#include "cli.h"
+
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <deque>
 #include <fstream>
+#include <iostream>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 
-void usage(std::FILE* out) {
-    std::fputs(
-        "usage: kr232 <command> [options]\n"
-        "  vm <image> [--base <hex>] [--max-steps <n>] [--frame-hash]\n"
-        "               run a flat or .kr232 image; --base 0 reads the entry from 0x0100\n"
-        "               --max-steps <n> instruction budget (default 1000000; 0 = no limit)\n"
-        "               --input <text> queues display input, --user <image> runs a user program\n"
-        "               --inputfile <path> queues a file's contents, then reads stdin\n"
-        "               --console reads display input from stdin and writes display output to stdout\n"
-        "               --transcript prints the debug serial bytes and the display grid\n"
-        "               --trace keeps the last 40 instructions for a trap report\n"
-        "               --symbols <file> labels the trap PC and stack from a\n"
-        "               `krc --dump-symbols` listing\n"
-        "               --break <addr> [--break-max <n>] dumps state at an address\n"
-        "               --watch <addr>, --watch-page <addr>, --watch-fp report writes\n"
-        "  --version    print the version and exit\n"
-        "  --help       print this text and exit\n",
-        out);
+// The generated documents are compared byte for byte by another program: the
+// family's schema golden is LF, so the Windows CRT must not translate the
+// document's newlines through text mode. Only the document writers switch; the
+// machine's own report lines keep their existing line endings.
+void prepare_document_stdout() {
+#if defined(_WIN32)
+    (void)_setmode(_fileno(stdout), _O_BINARY);
+#endif
 }
 
-bool read_file(const char* path, std::vector<std::uint8_t>& bytes) {
-    std::ifstream input(path, std::ios::binary);
+void write_line(std::string_view text, std::FILE* out) {
+    if (!text.empty()) {
+        std::fwrite(text.data(), 1, text.size(), out);
+    }
+    std::fputc('\n', out);
+}
+
+void print_help(const krc::vmcli::VmSpec& vm) {
+    prepare_document_stdout();
+    const std::string help = krc::vmcli::help_text(vm);
+    std::fwrite(help.data(), 1, help.size(), stdout);
+}
+
+// The surface token leads the tuple so a harness can check the contract before
+// reading anything else (docs/vm-cli.md, "Invocation").
+void print_version() {
+    prepare_document_stdout();
+    write_line(krc::vmcli::versionText(), stdout);
+    write_line(kr232::version(), stdout);
+}
+
+void print_schema() {
+    prepare_document_stdout();
+    const std::string schema = krc::vmcli::schema_json();
+    std::fwrite(schema.data(), 1, schema.size(), stdout);
+}
+
+// `--exit-policy` is last-wins like every non-repeatable option. The policy also
+// decides the status of a usage error, so it is read from the options the parser
+// had accepted before the fault.
+const krc::vmcli::ExitPolicy& requested_policy(const krc::vmcli::ParseResult& parsed) {
+    const krc::vmcli::ExitPolicy* policy = &krc::vmcli::kLegacyExitPolicy;
+    for (const krc::vmcli::ParsedOption& option : parsed.options) {
+        if (option.name == "--exit-policy") {
+            policy = option.value == "family" ? &krc::vmcli::kFamilyExitPolicy
+                                              : &krc::vmcli::kLegacyExitPolicy;
+        }
+    }
+    return *policy;
+}
+
+bool requested_quiet(const krc::vmcli::ParseResult& parsed) {
+    for (const krc::vmcli::ParsedOption& option : parsed.options) {
+        if (option.name == "--quiet") {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The parser has already validated the value against the option's maximum, so the
+// only thing left is the width the machine field needs.
+std::uint64_t option_number(const krc::vmcli::ParsedOption& option,
+                            const krc::vmcli::ValueSpec& value) {
+    return krc::vmcli::parse_unsigned(option.value, value.max).value;
+}
+
+bool read_file(std::string_view path, std::vector<std::uint8_t>& bytes) {
+    std::ifstream input(std::string(path), std::ios::binary);
     if (!input) {
         return false;
     }
@@ -59,13 +120,19 @@ struct FunctionSymbol {
     std::uint32_t end = 0;
 };
 
-std::vector<FunctionSymbol> load_symbols(const char* path) {
+// `ok` is false when the file could not be read. The legacy exit policy keeps
+// running without labels (its users and tests already read that warning); the
+// family policy treats an unreadable symbol file as the host error it is.
+std::vector<FunctionSymbol> load_symbols(const std::string& path, bool& ok) {
     std::vector<FunctionSymbol> symbols;
     std::vector<std::uint8_t> bytes;
+    ok = false;
     if (!read_file(path, bytes)) {
-        std::fprintf(stderr, "kr232: cannot read symbols '%s'\n", path);
+        std::fprintf(stderr, "kr232: cannot read symbols '%.*s'\n",
+                     static_cast<int>(path.size()), path.data());
         return symbols;
     }
+    ok = true;
     const std::string text(bytes.begin(), bytes.end());
     std::size_t at = 0;
     while (at < text.size()) {
@@ -135,40 +202,19 @@ const char* vector_name(unsigned vector) {
     }
 }
 
-}  // namespace
-
-// The command names are fixed by kr232-impl.md §1: krcompiler's
-// RunKr232Image.cmake launches `kr232 vm <image> --max-steps <n>`.
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        usage(stderr);
-        return 2;
-    }
-    if (std::strcmp(argv[1], "--version") == 0) {
-        const auto text = kr232::version();
-        std::printf("%.*s\n", static_cast<int>(text.size()), text.data());
-        return 0;
-    }
-    if (std::strcmp(argv[1], "--help") == 0) {
-        usage(stdout);
-        return 0;
-    }
-    if (std::strcmp(argv[1], "vm") != 0) {
-        usage(stderr);
-        return 2;
-    }
-    if (argc < 3) {
-        std::fputs("kr232: vm needs an image path\n", stderr);
-        return 2;
-    }
-
-    const char* image_path = argv[2];
+// Runs one parsed command line. The machine is the same one the hand-written
+// option loop drove; only where the option values come from changed.
+int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& policy,
+              const krc::vmcli::ParseResult& parsed) {
+    // The surface-1 defaults for kr232 (docs/vm-cli.md): base 0 (read the entry
+    // from 0x0100), a 1000000-instruction budget, one --break hit, legacy exits.
     std::uint32_t base = 0;
     std::string user_path;
     std::string symbols_path;
     std::uint64_t max_steps = 1000000;
     bool want_frame_hash = false;
     bool want_trace = false;
+    bool want_stats = false;
     bool want_watch = false;
     std::uint32_t watch_address = 0;
     bool want_break = false;
@@ -187,77 +233,101 @@ int main(int argc, char** argv) {
     // console page is the separate debug serial stream.
     std::string input_text;
     bool stdin_fallback = false;
-    for (int i = 3; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frame-hash") == 0) {
-            want_frame_hash = true;
-        } else if (std::strcmp(argv[i], "--trace") == 0) {
-            want_trace = true;
-        } else if (std::strcmp(argv[i], "--break") == 0 && i + 1 < argc) {
-            break_address = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
-            want_break = true;
 
-        } else if (std::strcmp(argv[i], "--watch") == 0 && i + 1 < argc) {
-            watch_address = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
-            want_watch = true;
-        } else if (std::strcmp(argv[i], "--watch-fp") == 0) {
-            want_fp = true;
-        } else if (std::strcmp(argv[i], "--watch-page") == 0 && i + 1 < argc) {
-            page_base = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0)) & ~0xFFFu;
-            want_page = true;
-        } else if (std::strcmp(argv[i], "--break-max") == 0 && i + 1 < argc) {
-            break_limit = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
-        } else if (std::strcmp(argv[i], "--transcript") == 0) {
+    for (const krc::vmcli::ParsedOption& option : parsed.options) {
+        if (option.name == "--kr232.frame-hash") {
+            want_frame_hash = true;
+        } else if (option.name == "--kr232.transcript") {
             want_transcript = true;
-        } else if (std::strcmp(argv[i], "--base") == 0 && i + 1 < argc) {
-            base = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 0));
-        } else if (std::strcmp(argv[i], "--user") == 0 && i + 1 < argc) {
-            user_path = argv[++i];
-        } else if (std::strcmp(argv[i], "--input") == 0 && i + 1 < argc) {
-            input_text = argv[++i];
-        } else if (std::strcmp(argv[i], "--inputfile") == 0 && i + 1 < argc) {
-            const char* path = argv[++i];
+        } else if (option.name == "--kr232.user") {
+            user_path = option.value;
+        } else if (option.name == "--display-input") {
+            input_text = option.value;
+        } else if (option.name == "--display-inputfile") {
             std::vector<std::uint8_t> bytes;
-            if (!read_file(path, bytes)) {
-                std::fprintf(stderr, "kr232: cannot read '%s'\n", path);
-                return 2;
+            if (!read_file(option.value, bytes)) {
+                std::fprintf(stderr, "kr232: cannot read '%.*s'\n",
+                             static_cast<int>(option.value.size()), option.value.data());
+                return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                               kr232::cli::StopKind::HostError, 0);
             }
             input_text.assign(bytes.begin(), bytes.end());
-            stdin_fallback = true;
-        } else if (std::strcmp(argv[i], "--console") == 0) {
+            // The deprecated --inputfile also fell back to stdin once the script
+            // was exhausted; the canonical spelling stops at the script's end
+            // unless --console is also given (docs/vm-cli.md, "Input devices").
+            if (option.spelling == "--inputfile") {
+                stdin_fallback = true;
+            }
+        } else if (option.name == "--console") {
             console_mode = true;
-        } else if (std::strcmp(argv[i], "--symbols") == 0 && i + 1 < argc) {
-            symbols_path = argv[++i];
-        } else if (std::strcmp(argv[i], "--max-steps") == 0 && i + 1 < argc) {
-            max_steps = std::strtoull(argv[++i], nullptr, 0);
-        } else {
-            std::fprintf(stderr, "kr232: unknown option '%s'\n", argv[i]);
-            return 2;
+        } else if (option.name == "--symbols") {
+            symbols_path = option.value;
+        } else if (option.name == "--trace") {
+            want_trace = true;
+        } else if (option.name == "--stats") {
+            want_stats = true;
+        } else if (option.name == "--base") {
+            base = static_cast<std::uint32_t>(
+                option_number(option, krc::vmcli::kAddressValue));
+        } else if (option.name == "--max-steps") {
+            max_steps = option_number(option, krc::vmcli::kCountValue);
+        } else if (option.name == "--break") {
+            break_address = static_cast<std::uint32_t>(
+                option_number(option, krc::vmcli::kAddressValue));
+            want_break = true;
+        } else if (option.name == "--break-max") {
+            break_limit = static_cast<unsigned>(
+                option_number(option, krc::vmcli::kBoundedCountValue));
+        } else if (option.name == "--watch") {
+            watch_address = static_cast<std::uint32_t>(
+                option_number(option, krc::vmcli::kAddressValue));
+            want_watch = true;
+        } else if (option.name == "--watch-page") {
+            page_base = static_cast<std::uint32_t>(
+                            option_number(option, krc::vmcli::kAddressValue)) &
+                        ~0xFFFu;
+            want_page = true;
+        } else if (option.name == "--watch-fp") {
+            want_fp = true;
         }
     }
 
-    const std::vector<FunctionSymbol> symbols =
-        symbols_path.empty() ? std::vector<FunctionSymbol>{} : load_symbols(symbols_path.c_str());
+    bool symbols_ok = true;
+    std::vector<FunctionSymbol> symbols;
+    if (!symbols_path.empty()) {
+        symbols = load_symbols(symbols_path, symbols_ok);
+    }
+    // Legacy keeps running without labels, which is what its users and tests read;
+    // the family policy makes the unreadable symbol file the host error it is.
+    if (!symbols_ok && policy.kind == krc::vmcli::ExitPolicyKind::Family) {
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::HostError, 0);
+    }
 
     std::vector<std::uint8_t> image;
-    if (!read_file(image_path, image)) {
-        std::fprintf(stderr, "kr232: cannot read '%s'\n", image_path);
-        return 2;
+    if (!read_file(parsed.image, image)) {
+        std::fprintf(stderr, "kr232: cannot read '%.*s'\n",
+                     static_cast<int>(parsed.image.size()), parsed.image.data());
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::HostError, 0);
     }
 
     kr232::Machine machine;
     const kr232::LoadOutcome loaded = kr232::load_image(machine, image, base);
     if (!loaded.ok) {
         std::fprintf(stderr, "kr232: %s\n", loaded.error.c_str());
-        return 2;
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::HostError, 0);
     }
 
     // A user image is preloaded where user-mode code must live; its entry reaches
     // the kernel in R2, which is where the kernel reads the address it enters.
     if (!user_path.empty()) {
         std::vector<std::uint8_t> user_image;
-        if (!read_file(user_path.c_str(), user_image)) {
+        if (!read_file(user_path, user_image)) {
             std::fprintf(stderr, "kr232: cannot read '%s'\n", user_path.c_str());
-            return 2;
+            return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                           kr232::cli::StopKind::HostError, 0);
         }
         // Loading a user image points PC at its entry, which is not where the
         // machine should start: the kernel runs first and enters the program
@@ -274,11 +344,13 @@ int main(int argc, char** argv) {
                          "kr232: the user image is based at 0x%08X, below user RAM; "
                          "link it with --base=0x08000000\n",
                          static_cast<unsigned>(user_loaded.entry));
-            return 2;
+            return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                           kr232::cli::StopKind::HostError, 0);
         }
         if (!user_loaded.ok) {
             std::fprintf(stderr, "kr232: user image: %s\n", user_loaded.error.c_str());
-            return 2;
+            return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                           kr232::cli::StopKind::HostError, 0);
         }
         machine.set_reg(2, user_loaded.entry);
     }
@@ -300,14 +372,24 @@ int main(int argc, char** argv) {
             std::fflush(stdout);
         });
     } else {
-        // No interactive source: --input (if any) is the whole script, so a read past
-        // it reports end of input instead of waiting for a key that cannot come.
+        // No interactive source: --display-input (if any) is the whole script, so a
+        // read past it reports end of input instead of waiting for a key that
+        // cannot come.
         machine.devices().close_terminal_input();
     }
 
     // A zero budget is the family's "run until the machine stops" spelling.
     const bool unlimited = max_steps == 0;
     std::uint64_t steps = 0;
+    // The stop report follows the console: in console mode stdout is the guest's
+    // own stream, so the host's status line goes to stderr.
+    std::FILE* const report_stream = console_mode ? stderr : stdout;
+    const auto print_stats = [&](std::FILE* out) {
+        if (want_stats) {
+            std::fprintf(out, "stats: %llu instructions\n",
+                         static_cast<unsigned long long>(steps));
+        }
+    };
 
     // The display grid is what a program wrote to standard output; printing it is how
     // a transcript check reads the screen without a renderer. The console page is the
@@ -461,7 +543,9 @@ int main(int argc, char** argv) {
                 std::printf("  [fp-%2d] = 0x%08x\n", 4 * word, value);
             }
             if (++break_hits >= break_limit) {
-                return 0;
+                print_stats(stdout);
+                return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                               kr232::cli::StopKind::Clean, 0);
             }
         }
         if (want_page) {
@@ -502,8 +586,9 @@ int main(int argc, char** argv) {
             }
         }
         if (result.stop == kr232::Stop::Halted) {
-            std::fprintf(console_mode ? stderr : stdout, "halted status %u after %llu steps\n", static_cast<unsigned>(result.status),
+            std::fprintf(report_stream, "halted status %u after %llu steps\n", static_cast<unsigned>(result.status),
                         static_cast<unsigned long long>(steps));
+            print_stats(report_stream);
             break;
         }
         if (result.stop == kr232::Stop::Trapped) {
@@ -544,11 +629,16 @@ int main(int argc, char** argv) {
             if (want_transcript) {
                 print_transcript();
             }
-            return 1;
+            print_stats(stderr);
+            return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                           kr232::cli::StopKind::Trap, 0);
         }
     }
-    if (!unlimited && steps >= max_steps && !machine.halted()) {
-        std::fprintf(console_mode ? stderr : stdout, "stopped after %llu steps\n", static_cast<unsigned long long>(steps));
+    const bool budget_exhausted = !unlimited && steps >= max_steps && !machine.halted();
+    if (budget_exhausted) {
+        std::fprintf(report_stream, "stopped after %llu steps\n",
+                     static_cast<unsigned long long>(steps));
+        print_stats(report_stream);
     }
     if (want_frame_hash) {
         std::printf("frame %s\n",
@@ -560,7 +650,76 @@ int main(int argc, char** argv) {
     if (want_transcript) {
         print_transcript();
     }
+    if (budget_exhausted) {
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::Budget, 0);
+    }
     // The program's SYS exit status is the process status, in full: a test that
     // exits 300 must be distinguishable from one that exits 44 (kr232-plan §6).
-    return machine.halted() ? static_cast<int>(machine.exit_status()) : 0;
+    return kr232::cli::exit_status(policy, spec.legacy_exit, kr232::cli::StopKind::Clean,
+                                   machine.halted() ? static_cast<int>(machine.exit_status())
+                                                    : 0);
+}
+
+int run_vm(const krc::vmcli::VmSpec& spec, std::span<const std::string_view> args) {
+    const krc::vmcli::ParseResult parsed = krc::vmcli::parse(spec, args);
+    const krc::vmcli::ExitPolicy& policy = requested_policy(parsed);
+    if (!requested_quiet(parsed)) {
+        for (const std::string& warning : parsed.warnings) {
+            write_line(warning, stderr);
+        }
+    }
+    if (parsed.informational()) {
+        switch (parsed.code) {
+            case krc::vmcli::ParseCode::Help: print_help(spec); return 0;
+            case krc::vmcli::ParseCode::Version: print_version(); return 0;
+            case krc::vmcli::ParseCode::DumpSchema: print_schema(); return 0;
+            default: break;
+        }
+    }
+    if (!parsed.ok()) {
+        write_line(krc::vmcli::format_error(spec, parsed.error), stderr);
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::Usage, 0);
+    }
+    return run_image(spec, policy, parsed);
+}
+
+}  // namespace
+
+// The command names are fixed by kr232-impl.md §1: krcompiler's
+// RunKr232Image.cmake launches `kr232 vm <image> --max-steps <n>`. The executable-
+// level `--help` and `--version` forms predate the `vm` word and stay; surface 1
+// adds `--dump-schema` beside them, and parses everything after `vm` with the
+// shared `krc::vmcli` parser.
+int main(int argc, char** argv) {
+    const krc::vmcli::VmSpec& spec = kr232::cli::kVm;
+    if (argc < 2) {
+        std::fputs("kr232: a command is required; try 'kr232 --help'\n", stderr);
+        return spec.legacy_exit.usage;
+    }
+    const std::string_view command(argv[1]);
+    if (command == "vm") {
+        std::vector<std::string_view> args;
+        args.reserve(static_cast<std::size_t>(argc - 2));
+        for (int index = 2; index < argc; ++index) {
+            args.emplace_back(argv[index]);
+        }
+        return run_vm(spec, args);
+    }
+    if (command == "--help" || command == "-h") {
+        print_help(spec);
+        return 0;
+    }
+    if (command == "--version") {
+        print_version();
+        return 0;
+    }
+    if (command == "--dump-schema") {
+        print_schema();
+        return 0;
+    }
+    std::fprintf(stderr, "kr232: unknown command '%.*s'; try 'kr232 --help'\n",
+                 static_cast<int>(command.size()), command.data());
+    return spec.legacy_exit.usage;
 }
