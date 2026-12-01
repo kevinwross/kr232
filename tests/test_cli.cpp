@@ -13,7 +13,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace vmcli = krc::vmcli;
 
@@ -40,13 +39,16 @@ std::string format_kr232(const vmcli::ParseResult& result) {
 }
 
 // The canonical names kr232 exposes. The list is the golden schema's kr232 option
-// array reduced to names; every row must resolve as a declared option.
-constexpr std::array<std::string_view, 23> kCanonicalNames{{
+// array reduced to names; every row must resolve as a declared option. The host
+// options (`--quiet`, `--display`, `--display-source`, `--screenshot`) are core
+// rows of the family table, so they resolve through `kCoreOptions` and are printed
+// by the family schema document.
+constexpr std::array<std::string_view, 24> kCanonicalNames{{
     "--help", "--version", "--dump-schema", "--base", "--max-steps", "--console",
     "--symbols", "--trace", "--stats", "--watch", "--break", "--break-max",
     "--watch-page", "--watch-fp", "--display-input", "--display-inputfile",
     "--exit-policy", "--kr232.frame-hash", "--kr232.transcript", "--kr232.user",
-    "--display", "--display-source", "--screenshot",
+    "--display", "--display-source", "--screenshot", "--quiet",
 }};
 
 struct AliasCase {
@@ -66,19 +68,25 @@ TEST_CASE(cli_registers_the_kr232_surface) {
     CHECK(vm.legacy_exit.host_error == 2);
     CHECK(vm.legacy_exit.usage == 2);
     CHECK(vm.legacy_exit.trap == 1);
-    // The local extensions beside the three family kr232 extensions: `--quiet` and
-    // the three display options (ADR 0074).
-    CHECK(vm.extensions.size() == 7);
+    // Only the three family kr232 extensions; the host options kr232 accepts are
+    // core rows of the family table and are not repeated in this VmSpec.
+    CHECK(vm.extensions.size() == 3);
+    for (const vmcli::OptionSpec& extension : vm.extensions) {
+        CHECK(extension.name.rfind("--kr232.", 0) == 0);
+    }
 }
 
 TEST_CASE(cli_declares_every_canonical_name) {
     for (const std::string_view name : kCanonicalNames) {
         CHECK(vmcli::find_option(kr232::cli::kVm, name) != nullptr);
     }
-    // `--quiet` is kr232's own host flag, not a family option, so it is declared
-    // here and deliberately absent from the family schema document.
-    CHECK(vmcli::find_option(kr232::cli::kVm, "--quiet") != nullptr);
-    CHECK(krc::vmcli::schema_json().find("--quiet") == std::string::npos);
+    // The host options are in the family table now, so the family schema document
+    // publishes them for kr232 rather than the front end adding them locally.
+    const std::string schema = krc::vmcli::schema_json();
+    CHECK(schema.find("--quiet") != std::string::npos);
+    CHECK(schema.find("--display") != std::string::npos);
+    CHECK(schema.find("--display-source") != std::string::npos);
+    CHECK(schema.find("--screenshot") != std::string::npos);
 }
 
 TEST_CASE(cli_resolves_every_alias_to_its_canonical_name) {
@@ -265,9 +273,7 @@ TEST_CASE(cli_validates_the_display_options) {
     }
     {
         const std::array<std::string_view, 2> argv{"image.kr232", "--display=wide"};
-        const std::vector<std::string_view> expanded =
-            kr232::cli::expand_attached_values(argv);
-        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        const vmcli::ParseResult parsed = parse_kr232(argv);
         REQUIRE(parsed.code == vmcli::ParseCode::InvalidValue);
         CHECK(format_kr232(parsed) ==
               "kr232: invalid value for '--display': 'wide' "
@@ -275,9 +281,7 @@ TEST_CASE(cli_validates_the_display_options) {
     }
     {
         const std::array<std::string_view, 2> argv{"image.kr232", "--display-source=loud"};
-        const std::vector<std::string_view> expanded =
-            kr232::cli::expand_attached_values(argv);
-        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        const vmcli::ParseResult parsed = parse_kr232(argv);
         REQUIRE(parsed.code == vmcli::ParseCode::InvalidValue);
         CHECK(format_kr232(parsed) ==
               "kr232: invalid value for '--display-source': 'loud' "
@@ -286,34 +290,38 @@ TEST_CASE(cli_validates_the_display_options) {
 }
 
 TEST_CASE(cli_accepts_attached_display_values_and_keeps_guest_args) {
-    // The documented spelling is `--display=window`; the family parser takes a
-    // value as the next argument, so the front end splits it first. The guest
-    // arguments after `--` are never touched.
+    // The family parser owns the attached `--name=value` form for a declared
+    // valued option; the front end does no splitting. The guest arguments after
+    // `--` are never touched.
     {
         const std::array<std::string_view, 4> argv{
             "image.kr232", "--display=window", "--display-source=text",
             "--screenshot=shot.ppm"};
-        const std::vector<std::string_view> expanded =
-            kr232::cli::expand_attached_values(argv);
-        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        const vmcli::ParseResult parsed = parse_kr232(argv);
         REQUIRE(parsed.code == vmcli::ParseCode::Ok);
         REQUIRE(parsed.find("--display") != nullptr);
         CHECK(parsed.find("--display")->value == "window");
+        CHECK(parsed.find("--display")->spelling == "--display");
         REQUIRE(parsed.find("--display-source") != nullptr);
         CHECK(parsed.find("--display-source")->value == "text");
         REQUIRE(parsed.find("--screenshot") != nullptr);
         CHECK(parsed.find("--screenshot")->value == "shot.ppm");
     }
     {
-        const std::array<std::string_view, 4> argv{
-            "image.kr232", "--", "--display=window", "--screenshot=shot.ppm"};
-        const std::vector<std::string_view> expanded =
-            kr232::cli::expand_attached_values(argv);
-        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        const std::array<std::string_view, 3> argv{
+            "image.kr232", "--", "--display=window"};
+        const vmcli::ParseResult parsed = parse_kr232(argv);
         REQUIRE(parsed.code == vmcli::ParseCode::Ok);
-        REQUIRE(parsed.guest_args.size() == 2);
+        REQUIRE(parsed.guest_args.size() == 1);
         CHECK(parsed.guest_args[0] == "--display=window");
-        CHECK(parsed.guest_args[1] == "--screenshot=shot.ppm");
+    }
+    {
+        // A flag written with `=` is not a value: the whole argument stays the
+        // spelling and is reported as unknown, as the frozen diagnostics require.
+        const std::array<std::string_view, 2> argv{"image.kr232", "--trace=on"};
+        const vmcli::ParseResult parsed = parse_kr232(argv);
+        REQUIRE(parsed.code == vmcli::ParseCode::UnknownOption);
+        CHECK(format_kr232(parsed) == "kr232: unknown option '--trace=on'");
     }
 }
 
@@ -381,13 +389,15 @@ TEST_CASE(cli_help_and_schema_are_generated_from_the_table) {
     CHECK(help.find("surface: krvm surface 1") != std::string::npos);
     CHECK(help.find('\r') == std::string::npos);
 
-    // The schema is the family document, not the kr232-only spec: it stays
-    // byte-stable and does not grow the local --quiet flag.
+    // The schema is the family document generated from the family tables: the
+    // display options and `--quiet` are published there now, and the document is
+    // stable between calls.
     const std::string schema = vmcli::schema_json();
     CHECK(schema.find("\"surface\": \"krvm surface 1\"") != std::string::npos);
     CHECK(schema.find("\"id\": \"kr232\"") != std::string::npos);
     CHECK(schema.find("\"unit\": \"instructions\"") != std::string::npos);
-    CHECK(schema.find("--quiet") == std::string::npos);
+    CHECK(schema.find("--quiet") != std::string::npos);
+    CHECK(schema.find("--display-source") != std::string::npos);
     CHECK(schema.back() == '\n');
     CHECK(schema == vmcli::schema_json());
 }

@@ -772,10 +772,10 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
 }
 
 int run_vm(const krc::vmcli::VmSpec& spec, std::span<const std::string_view> args) {
-    // The display options also accept `--name=value`; the split happens before the
-    // family parser, which takes a value only as the next argument.
-    const std::vector<std::string_view> expanded = kr232::cli::expand_attached_values(args);
-    const krc::vmcli::ParseResult parsed = krc::vmcli::parse(spec, expanded);
+    // The family parser owns the grammar, including the attached `--name=value`
+    // form the display options are documented with; this front end supplies the
+    // VmSpec and executes the parsed options.
+    const krc::vmcli::ParseResult parsed = krc::vmcli::parse(spec, args);
     const krc::vmcli::ExitPolicy& policy = requested_policy(parsed);
     if (!requested_quiet(parsed)) {
         for (const std::string& warning : parsed.warnings) {

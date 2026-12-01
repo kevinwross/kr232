@@ -364,9 +364,19 @@ The kernel's entry and return, the syscall table's validation, protection from u
 | M5 | 7 of 7 tasks — kernel, syscall table, `--user`, the user program, protection, krdbg kernel support and both deferred questions | recorded 2026-11-24T04:30:00-08:00 |
 | M6 | complete — C++ exception handling per ADR 0065 / D-054: backend, assembler section, runtime, catch by value and unnamed handlers, exception-object destruction, tests and docs; the has_eh statements are flipped | recorded 2026-11-29T00:59:00-08:00, re-gated after the follow-ups at 1047/1047 on Windows debug and release, four Linux presets, family gate 20/20 |
 
-**Current state.** All six 1.x milestones are complete, M6 (post-1.x exception handling) is complete as of 2026-11-29, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The ADR 0074 host-surface work has begun: the `krvm surface 1` CLI is adopted, and the VM now presents its own display through `krc::presenter` (`--display`, `--display-source`, `--screenshot`), so a plain run no longer needs krdbg. The kernel-enabled Windows suite registers 42 rows and passed 42 of 42 on 2026-12-01, the kernel, package, CLI and display rows included; the `linux-gcc-debug` row from the WSL mirror passed 42 of 42 at the same revision, and `node tools/check-isa.mjs` is green.
+**Current state.** All six 1.x milestones are complete, M6 (post-1.x exception handling) is complete as of 2026-11-29, and `isa-1.0` and `devices-1.0` mark the frozen drafts. The ADR 0074 host-surface work has begun: the `krvm surface 1` CLI is adopted, and the VM now presents its own display through `krc::presenter` (`--display`, `--display-source`, `--screenshot`), so a plain run no longer needs krdbg. The display options and `--quiet` are family core rows of the surface, so the schema document publishes them. The kernel-enabled Windows suite registers 42 rows and passed 42 of 42 on 2026-12-01, the kernel, package, CLI and display rows included; the `linux-gcc-debug` row from the WSL mirror passed 42 of 42 at the same revision, and `node tools/check-isa.mjs` is green.
 
 ## 13. Log
+
+### 2026-12-01T07:45:12-08:00 — ADR 0074 surface promotion: the display options are family core rows
+
+Host: CROSBY (Windows debug gate; Linux gate from the WSL mirror)
+
+Changed: `../krcompiler` promoted the host-surface contract (not edited from this repository): `krc::vmcli::kCoreOptions` now carries `--display` (kr216|kr232), `--display-source` (kr232), `--screenshot` (kr216|kr232) and `--quiet` (all four), and the family parser accepts attached `--name=value` natively. `src/cli.h` drops the four duplicate local extension rows and the local attached-value expansion, so the VmSpec carries only the three `krc::vmcli::kKr232Extensions`; `src/main.cpp` parses through the family parser directly. `tests/test_cli.cpp` now pins the extension count (3), the 24 canonical names including `--quiet`, the schema publishing the host options (instead of excluding them), and the parser's native attached form (a flag written with `=` stays an unknown option). No CTest row or golden changed.
+
+Ran: Windows debug gate `PASS 13/13` default tree and `PASS 42/42` kernel tree (unit binary 107 cases); Linux `linux-gcc-debug` gate `PASS 42/42` plus the ISA lint. `--dump-schema` is byte-identical to the new golden `../krcompiler/tests/fixtures/vmcli/surface1.json` (sha256 `e57d413d4a17ee013241a7d4d4063da5dd36ea7edb5af26d6e1cacf2aa03127c`, 46,047 bytes) on both hosts. Row counts unchanged: default 13, kernel tree 42.
+
+Failed: nothing on the tested tree. Unverified: the window input path remains interactive-untested; the Windows release prefix was not refreshed in this pass, so no release row.
 
 ### 2026-12-01T07:12:48-08:00 — ADR 0074 M1.4: kr232 presents its own display through `krc::presenter`
 
