@@ -11,24 +11,26 @@ if(NOT DEFINED VM)
 endif()
 
 set(cases
+    # Presentation is on by default, so every row is headless with --display=null;
+    # each one stops before a presenter is created, which this also proves.
     # An unreadable image is a host error: legacy 2, family 125.
-    "vm|missing.kr232@2@kr232: cannot read 'missing.kr232'"
-    "vm|missing.kr232|--exit-policy|family@125@kr232: cannot read 'missing.kr232'"
+    "vm|missing.kr232|--display=null@2@kr232: cannot read 'missing.kr232'"
+    "vm|missing.kr232|--display=null|--exit-policy|family@125@kr232: cannot read 'missing.kr232'"
     # An unreadable --display-inputfile is a host error too, not a usage error.
-    "vm|image.kr232|--display-inputfile|missing.txt@2@kr232: cannot read 'missing.txt'"
-    "vm|image.kr232|--display-inputfile|missing.txt|--exit-policy|family@125@kr232: cannot read 'missing.txt'"
+    "vm|image.kr232|--display=null|--display-inputfile|missing.txt@2@kr232: cannot read 'missing.txt'"
+    "vm|image.kr232|--display=null|--display-inputfile|missing.txt|--exit-policy|family@125@kr232: cannot read 'missing.txt'"
     # An unreadable symbol file is only fatal under the family policy; legacy keeps
     # running without labels, which is what its users read.
-    "vm|missing.kr232|--symbols|missing.sym@2@kr232: cannot read symbols 'missing.sym'\nkr232: cannot read 'missing.kr232'"
-    "vm|missing.kr232|--symbols|missing.sym|--exit-policy|family@125@kr232: cannot read symbols 'missing.sym'"
+    "vm|missing.kr232|--display=null|--symbols|missing.sym@2@kr232: cannot read symbols 'missing.sym'\nkr232: cannot read 'missing.kr232'"
+    "vm|missing.kr232|--display=null|--symbols|missing.sym|--exit-policy|family@125@kr232: cannot read symbols 'missing.sym'"
     # Usage: an unknown option and a missing image. The policy is read from the
     # options accepted before the fault, so it must be given before the bad one.
-    "vm|image.kr232|--bogus@2@kr232: unknown option '--bogus'"
-    "vm|image.kr232|--exit-policy|family|--bogus@125@kr232: unknown option '--bogus'"
-    "vm@2@kr232: vm needs an image path"
-    "vm|--exit-policy|family@125@kr232: vm needs an image path"
+    "vm|image.kr232|--display=null|--bogus@2@kr232: unknown option '--bogus'"
+    "vm|image.kr232|--display=null|--exit-policy|family|--bogus@125@kr232: unknown option '--bogus'"
+    "vm|--display=null@2@kr232: vm needs an image path"
+    "vm|--display=null|--exit-policy|family@125@kr232: vm needs an image path"
     # After a bad option the policy was not parsed, so the stop stays legacy.
-    "vm|image.kr232|--bogus|--exit-policy|family@2@kr232: unknown option '--bogus'"
+    "vm|image.kr232|--display=null|--bogus|--exit-policy|family@2@kr232: unknown option '--bogus'"
 )
 
 set(index 0)

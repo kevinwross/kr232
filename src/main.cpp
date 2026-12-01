@@ -210,11 +210,12 @@ const char* vector_name(unsigned vector) {
 int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& policy,
               const krc::vmcli::ParseResult& parsed) {
     // The surface-1 defaults for kr232 (docs/vm-cli.md): base 0 (read the entry
-    // from 0x0100), a 1000000-instruction budget, one --break hit, legacy exits.
+    // from 0x0100), no budget (0 runs until the machine stops), one --break hit,
+    // legacy exits.
     std::uint32_t base = 0;
     std::string user_path;
     std::string symbols_path;
-    std::uint64_t max_steps = 1000000;
+    std::uint64_t max_steps = 0;
     bool want_frame_hash = false;
     bool want_trace = false;
     bool want_stats = false;
@@ -236,10 +237,11 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
     // console page is the separate debug serial stream.
     std::string input_text;
     bool stdin_fallback = false;
-    // ADR 0074 host display. Off unless one of the three display options is given,
-    // so every existing command line keeps its output and process status.
+    // ADR 0074 host display. Presentation is on by default (`window`); the backend
+    // is resolved after the option loop, where `--screenshot` without `--display`
+    // is the one no-option form that stays headless.
     kr232::DisplayOptions display_options;
-    bool display_source_given = false;
+    bool display_given = false;
 
     for (const krc::vmcli::ParsedOption& option : parsed.options) {
         if (option.name == "--kr232.frame-hash") {
@@ -249,8 +251,9 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         } else if (option.name == "--kr232.user") {
             user_path = option.value;
         } else if (option.name == "--display") {
-            // The parser validated the value against kDisplayValues; keep this
-            // mapping in step with that list rather than falling through silently.
+            // The family parser validated the value against kDisplayValue; keep
+            // this mapping in step with that list rather than falling through.
+            display_given = true;
             if (option.value == "auto") {
                 display_options.backend = kr232::DisplayBackend::Auto;
             } else if (option.value == "window") {
@@ -259,7 +262,6 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
                 display_options.backend = kr232::DisplayBackend::Headless;
             }
         } else if (option.name == "--display-source") {
-            display_source_given = true;
             if (option.value == "framebuffer") {
                 display_options.source = kr232::DisplaySource::Framebuffer;
             } else if (option.value == "text") {
@@ -320,14 +322,14 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         }
     }
 
-    // A renderer choice with nothing presenting is a usage error: the run would
-    // otherwise look like it selected a display. `--screenshot` alone is a display
-    // (the null backend), so it satisfies the requirement too.
-    if (display_source_given && !display_options.wanted()) {
-        std::fputs("kr232: '--display-source' needs '--display' or '--screenshot'\n",
-                   stderr);
-        return kr232::cli::exit_status(policy, spec.legacy_exit,
-                                       kr232::cli::StopKind::Usage, 0);
+    // Presentation is on by default: no `--display` and no `--screenshot` opens
+    // the platform window. `--screenshot` alone is the no-option form that stays
+    // headless, so it selects the null backend and writes the image without
+    // opening a window (docs/vm-cli.md, "Display presentation").
+    if (!display_given) {
+        display_options.backend = display_options.screenshot.empty()
+                                      ? kr232::DisplayBackend::Window
+                                      : kr232::DisplayBackend::Headless;
     }
 
     bool symbols_ok = true;
@@ -393,21 +395,18 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         machine.set_reg(2, user_loaded.entry);
     }
 
-    // ADR 0074: the VM's own front end, created only when a display option asks
-    // for it. A headless command never opens a window and never needs the
-    // presenter package's platform backend. A missing backend or a window the
-    // platform refuses is a host error naming the reason, never a silent headless
-    // run.
+    // ADR 0074: the VM's own front end. Every run creates a presenter, because
+    // presentation is on by default; headless automation opts out with
+    // `--display=null`. A missing backend or a window the platform refuses is a
+    // host error naming the reason, never a silent headless run.
     std::unique_ptr<kr232::DisplayHost> display;
-    if (display_options.wanted()) {
-        try {
-            display = std::make_unique<kr232::DisplayHost>(
-                display_options, machine, "kr232: " + std::string(parsed.image));
-        } catch (const std::exception& error) {
-            std::fprintf(stderr, "kr232: display: %s\n", error.what());
-            return kr232::cli::exit_status(policy, spec.legacy_exit,
-                                           kr232::cli::StopKind::HostError, 0);
-        }
+    try {
+        display = std::make_unique<kr232::DisplayHost>(
+            display_options, machine, "kr232: " + std::string(parsed.image));
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "kr232: display: %s\n", error.what());
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::HostError, 0);
     }
 
     // Standard input and output are the display. Scripted input is queued before the
@@ -426,7 +425,7 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
             std::fputc(byte, stdout);
             std::fflush(stdout);
         });
-    } else if (!(display && display->interactive())) {
+    } else if (!display->interactive()) {
         // No interactive source: --display-input (if any) is the whole script, so a
         // read past it reports end of input instead of waiting for a key that
         // cannot come.
@@ -438,9 +437,7 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
     // screenshot never waits on a key that cannot arrive.
 
     // The first pump opens the window's content and drains anything already queued.
-    if (display != nullptr) {
-        (void)display->tick(machine, 0);
-    }
+    (void)display->tick(machine, 0);
 
     // A zero budget is the family's "run until the machine stops" spelling.
     const bool unlimited = max_steps == 0;
@@ -489,12 +486,9 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
     // The display's final present and its screenshot run on every stop path, so a
     // trap report's screen is the state that led there and a budget stop still has
     // an image. A screenshot that cannot be written is a host error rather than a
-    // silent omission. The summary line is printed only while a display is active,
-    // which is why an existing command's output is unchanged.
+    // silent omission. The summary line names the presented image, which every run
+    // now has: the window by default, or the null backend for headless automation.
     const auto finish_display = [&]() -> bool {
-        if (display == nullptr) {
-            return true;
-        }
         std::string error;
         if (!display->finish(machine, error)) {
             std::fprintf(stderr, "kr232: %s\n", error.c_str());
@@ -730,7 +724,7 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         // The window's own loop must be pumped between machine steps; input is
         // drained there. A closed window stops the run like a user request, with
         // the state at that step, and the run reports it below.
-        if (display != nullptr && !display->tick(machine, steps)) {
+        if (!display->tick(machine, steps)) {
             display_closed = true;
             break;
         }

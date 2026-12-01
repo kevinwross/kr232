@@ -15,34 +15,36 @@ if(NOT DEFINED VM)
 endif()
 
 set(cases
+    # Every run is headless: presentation is on by default, so automation opts out
+    # with --display=null even where the run stops before a presenter is created.
     # Unknown options and the two-edit suggestion.
-    "vm|image.kr232|--bogus@2@kr232: unknown option '--bogus'"
-    "vm|image.kr232|--max-step@2@kr232: unknown option '--max-step'{SEMI} did you mean '--max-steps'?"
+    "vm|image.kr232|--display=null|--bogus@2@kr232: unknown option '--bogus'"
+    "vm|image.kr232|--display=null|--max-step@2@kr232: unknown option '--max-step'{SEMI} did you mean '--max-steps'?"
     # A foreign namespace is named even when the other VM declares nothing, and an
     # unknown name inside kr232's own namespace stays an unknown option.
-    "vm|image.kr232|--kr16.raw@2@kr232: '--kr16.raw' is a kr16 option, not valid for kr232"
-    "vm|image.kr232|--kr232.raw@2@kr232: unknown option '--kr232.raw'"
-    "vm|image.kr232|--kr216.display-dump@2@kr232: '--kr216.display-dump' is a kr216 option, not valid for kr232"
+    "vm|image.kr232|--display=null|--kr16.raw@2@kr232: '--kr16.raw' is a kr16 option, not valid for kr232"
+    "vm|image.kr232|--display=null|--kr232.raw@2@kr232: unknown option '--kr232.raw'"
+    "vm|image.kr232|--display=null|--kr216.display-dump@2@kr232: '--kr216.display-dump' is a kr216 option, not valid for kr232"
     # Values: a bad enum, a missing value, the missing image, an extra positional.
-    "vm|image.kr232|--exit-policy|strict@2@kr232: invalid value for '--exit-policy': 'strict' (expected one of legacy|family)"
-    "vm|image.kr232|--max-steps@2@kr232: option '--max-steps' needs a value (<n>)"
-    "vm@2@kr232: vm needs an image path"
-    "vm|one.kr232|two.kr232@2@kr232: unexpected argument 'two.kr232'{SEMI} the image is the only positional argument"
+    "vm|image.kr232|--display=null|--exit-policy|strict@2@kr232: invalid value for '--exit-policy': 'strict' (expected one of legacy|family)"
+    "vm|image.kr232|--display=null|--max-steps@2@kr232: option '--max-steps' needs a value (<n>)"
+    "vm|--display=null@2@kr232: vm needs an image path"
+    "vm|--display=null|one.kr232|two.kr232@2@kr232: unexpected argument 'two.kr232'{SEMI} the image is the only positional argument"
     # The executable-level command word is still checked by hand.
     "--bogus@2@kr232: unknown command '--bogus'{SEMI} try 'kr232 --help'"
 
     # Deprecation warnings. The run stops at the unreadable image after the option
     # loop, so the warning sentence is the only output the alias adds.
-    "vm|image.kr232|--frame-hash@2@kr232: '--frame-hash' is deprecated{SEMI} use '--kr232.frame-hash' (removed at next major release)\nkr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--transcript|--input|hey!@2@kr232: '--transcript' is deprecated{SEMI} use '--kr232.transcript' (removed at next major release)\nkr232: '--input' is deprecated{SEMI} use '--display-input' (removed at next major release)\nkr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--user|program.kr232@2@kr232: '--user' is deprecated{SEMI} use '--kr232.user' (removed at next major release)\nkr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--inputfile|missing.txt@2@kr232: '--inputfile' is deprecated{SEMI} use '--display-inputfile' (removed at next major release)\nkr232: cannot read 'missing.txt'"
+    "vm|image.kr232|--display=null|--frame-hash@2@kr232: '--frame-hash' is deprecated{SEMI} use '--kr232.frame-hash' (removed at next major release)\nkr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--transcript|--input|hey!@2@kr232: '--transcript' is deprecated{SEMI} use '--kr232.transcript' (removed at next major release)\nkr232: '--input' is deprecated{SEMI} use '--display-input' (removed at next major release)\nkr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--user|program.kr232@2@kr232: '--user' is deprecated{SEMI} use '--kr232.user' (removed at next major release)\nkr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--inputfile|missing.txt@2@kr232: '--inputfile' is deprecated{SEMI} use '--display-inputfile' (removed at next major release)\nkr232: cannot read 'missing.txt'"
     # --quiet suppresses the deprecation sentence and nothing else, before or after
     # the deprecated spelling.
-    "vm|image.kr232|--quiet|--frame-hash@2@kr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--frame-hash|--quiet@2@kr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--quiet|--transcript|--input|hey!@2@kr232: cannot read 'image.kr232'"
-    "vm|image.kr232|--quiet|--inputfile|missing.txt@2@kr232: cannot read 'missing.txt'"
+    "vm|image.kr232|--display=null|--quiet|--frame-hash@2@kr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--frame-hash|--quiet@2@kr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--quiet|--transcript|--input|hey!@2@kr232: cannot read 'image.kr232'"
+    "vm|image.kr232|--display=null|--quiet|--inputfile|missing.txt@2@kr232: cannot read 'missing.txt'"
 )
 
 set(index 0)

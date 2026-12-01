@@ -386,8 +386,22 @@ TEST_CASE(cli_help_and_schema_are_generated_from_the_table) {
     CHECK(help.find("--display <auto|window|headless|null>") != std::string::npos);
     CHECK(help.find("--display-source <auto|framebuffer|text>") != std::string::npos);
     CHECK(help.find("--screenshot <path>") != std::string::npos);
+    // The surface-1 defaults printed by the help are the family table's: no budget
+    // (0 runs until the machine stops) and presentation in the platform window.
+    CHECK(help.find("(unit: instructions; default: 0)") != std::string::npos);
+    CHECK(help.find("headless/null is the null backend (default: window)") !=
+          std::string::npos);
     CHECK(help.find("surface: krvm surface 1") != std::string::npos);
     CHECK(help.find('\r') == std::string::npos);
+
+    // The defaults the front end interprets are the table's, so a changed table
+    // reaches the run rather than leaving this repository on an old default.
+    const vmcli::OptionSpec* steps = vmcli::find_option(kr232::cli::kVm, "--max-steps");
+    REQUIRE(steps != nullptr);
+    CHECK(steps->default_for(vmcli::VmId::Kr232) == "0");
+    const vmcli::OptionSpec* display = vmcli::find_option(kr232::cli::kVm, "--display");
+    REQUIRE(display != nullptr);
+    CHECK(display->default_for(vmcli::VmId::Kr232) == "window");
 
     // The schema is the family document generated from the family tables: the
     // display options and `--quiet` are published there now, and the document is

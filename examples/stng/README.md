@@ -62,8 +62,9 @@ cmake -DKRC=... -DKRLD=... `
       -P examples\stng\build.cmake
 ```
 
-The VM is started with `--max-steps` and `--console`, and its exit status is the
-script's. Without `INPUT_FILE` the image is built but not run.
+The VM is started with `--max-steps`, `--console` and `--display=null` (presentation
+is on by default, so a scripted run opts out of the window), and its exit status is
+the script's. Without `INPUT_FILE` the image is built but not run.
 
 ## Status
 

@@ -45,7 +45,7 @@ if(NOT linked EQUAL 0)
     message(FATAL_ERROR "linking the package program failed:\n${link_error}")
 endif()
 
-set(run_args --kr232.transcript --kr232.frame-hash)
+set(run_args --kr232.transcript --kr232.frame-hash --display=null)
 if(DEFINED INPUT AND NOT INPUT STREQUAL "")
     # Display input the program reads back through cons_getc.
     list(APPEND run_args --display-input "${INPUT}")

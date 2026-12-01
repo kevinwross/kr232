@@ -83,7 +83,6 @@ private:
             return krc::presenter::Backend::Auto;
         case DisplayBackend::Auto:
             return krc::presenter::Backend::Auto;
-        case DisplayBackend::Off:
         case DisplayBackend::Headless:
             return krc::presenter::Backend::Null;
     }
@@ -388,8 +387,8 @@ class DisplayHost::Impl {};
 DisplayHost::DisplayHost(const DisplayOptions&, const Machine&, std::string) {
     throw std::runtime_error(
         "this kr232 build was configured with -DKR232_WITH_PRESENTER=OFF, so it "
-        "has no host display; reconfigure with the krc-presenter package to use "
-        "--display or --screenshot");
+        "has no host display; presentation is on by default, so reconfigure with "
+        "the krc-presenter package to run a guest (or to use --screenshot)");
 }
 
 DisplayHost::~DisplayHost() = default;

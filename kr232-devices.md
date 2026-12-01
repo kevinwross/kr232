@@ -181,10 +181,13 @@ The display keeps a character grid, a cursor and a 16-colour palette as host sta
 back. Compositing text over guest pixels is the renderer's business, because the 10x20 font
 belongs to the front end, not to this repository: `DRAW_TEXT` still refuses by design (§8.2).
 
-kr232's own front end presents the committed frame through `krc::presenter` (ADR 0074) without a
-debugger: `--display` opens a window or runs the null backend, and `--screenshot` writes the
-presented image as a PPM. That is host presentation only; the registers, the aperture and the
-guest-visible contract above are unchanged.
+kr232's own front end presents the committed frame or the terminal grid through `krc::presenter`
+(ADR 0074) without a debugger. Presentation is the default: a run with no `--display` and no
+`--screenshot` opens the platform window (Win32 on Windows, SDL2 on Linux). `--display=null` (or
+`headless`) selects the null backend for headless automation, `--display-source` chooses the
+committed frame or the terminal grid, and `--screenshot` writes the presented image as a PPM;
+without `--display` the screenshot form stays headless and opens no window. That is host
+presentation only; the registers, the aperture and the guest-visible contract above are unchanged.
 
 ## 6. Keyboard — page 6 (`0xFFF06000`)
 

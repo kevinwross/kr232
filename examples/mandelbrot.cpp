@@ -18,7 +18,7 @@
  *       build/display.o build/display_call.o build/input.o -o build/mandelbrot.kr232
  *
  * Run headless with input q after the plot:
- *   kr232 vm build/mandelbrot.kr232 --input q --frame-hash
+ *   kr232 vm build/mandelbrot.kr232 --display=null --input q --frame-hash
  */
 
 #include <krc/display.h>

@@ -360,7 +360,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # the screen a reader would see.
     add_test(NAME kr232_display_stdio
         COMMAND kr232 vm "${KR232_FIXTURE_DIR}/display-stdio.kr232"
-                --display-input Z --max-steps 2000000 --kr232.transcript)
+                --display-input Z --max-steps 2000000 --display=null
+                --kr232.transcript)
     set_tests_properties(kr232_display_stdio PROPERTIES
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "first=Z second=eof")
@@ -401,7 +402,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # offset basis, so this also pins that the flag does not invent a frame.
     add_test(NAME kr232_cli_frame_hash
         COMMAND kr232 vm "${KR232_FIXTURE_DIR}/halt.bin"
-                --base 0x08000000 --max-steps 10 --kr232.frame-hash)
+                --base 0x08000000 --max-steps 10 --display=null
+                --kr232.frame-hash)
     set_tests_properties(kr232_cli_frame_hash PROPERTIES
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "frame cbf29ce484222325")
@@ -410,7 +412,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # stopping before the first instruction.
     add_test(NAME kr232_cli_zero_max_steps
         COMMAND kr232 vm "${KR232_FIXTURE_DIR}/halt.bin"
-                --base 0x08000000 --max-steps 0)
+                --base 0x08000000 --max-steps 0 --display=null)
     set_tests_properties(kr232_cli_zero_max_steps PROPERTIES
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "halted status")
@@ -420,7 +422,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # reproducible across hosts and runs.
     add_test(NAME kr232_cli_kernel
         COMMAND kr232 vm "${KR232_FIXTURE_DIR}/kernel-draw.bin"
-                --base 0x104 --max-steps 100 --kr232.frame-hash)
+                --base 0x104 --max-steps 100 --display=null --kr232.frame-hash)
     set_tests_properties(kr232_cli_kernel PROPERTIES
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "frame 1628b6c37bf7a2ad")
@@ -431,7 +433,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # `krc --dump-symbols` listing so the VM does not parse KDBG itself.
     add_test(NAME kr232_trap_address
         COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
-                --base 0x104
+                --base 0x104 --max-steps 1000000 --display=null
                 --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-null.sym")
     set_tests_properties(kr232_trap_address PROPERTIES
         LABELS "unit"
@@ -439,7 +441,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
 
     add_test(NAME kr232_trap_label
         COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
-                --base 0x104
+                --base 0x104 --max-steps 1000000 --display=null
                 --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-null.sym")
     set_tests_properties(kr232_trap_label PROPERTIES
         LABELS "unit"
@@ -449,7 +451,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # reached the transcript.
     add_test(NAME kr232_trap_transcript
         COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-null.bin"
-                --base 0x104 --kr232.transcript)
+                --base 0x104 --max-steps 1000000 --display=null
+                --kr232.transcript)
     set_tests_properties(kr232_trap_transcript PROPERTIES
         LABELS "unit"
         PASS_REGULAR_EXPRESSION "transcript:")
@@ -459,7 +462,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     # address, and the scan reports it as a candidate.
     add_test(NAME kr232_trap_scan
         COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-frameless.bin"
-                --base 0x200
+                --base 0x200 --max-steps 1000000 --display=null
                 --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-frameless.sym")
     set_tests_properties(kr232_trap_scan PROPERTIES
         LABELS "unit"
@@ -467,7 +470,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
 
     add_test(NAME kr232_trap_scan_candidate
         COMMAND $<TARGET_FILE:kr232> vm "${KR232_FIXTURE_DIR}/trap-frameless.bin"
-                --base 0x200
+                --base 0x200 --max-steps 1000000 --display=null
                 --symbols "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trap-frameless.sym")
     set_tests_properties(kr232_trap_scan_candidate PROPERTIES
         LABELS "unit"
@@ -534,8 +537,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
             "-DIMAGE=${KR232_FIXTURE_DIR}/halt.bin"
-            "-DLEGACY=--base|0x08000000|--max-steps|10|--frame-hash"
-            "-DCANONICAL=--base|0x08000000|--max-steps|10|--kr232.frame-hash"
+            "-DLEGACY=--base|0x08000000|--max-steps|10|--display=null|--frame-hash"
+            "-DCANONICAL=--base|0x08000000|--max-steps|10|--display=null|--kr232.frame-hash"
             "-DEXPECT_EXIT=0"
             "-DSTDOUT_CONTAINS=frame cbf29ce484222325"
             "-DWARNING_FROM=--frame-hash" "-DWARNING_TO=--kr232.frame-hash"
@@ -546,8 +549,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
             "-DIMAGE=${KR232_FIXTURE_DIR}/kernel-draw.bin"
-            "-DLEGACY=--base|0x104|--max-steps|100|--transcript"
-            "-DCANONICAL=--base|0x104|--max-steps|100|--kr232.transcript"
+            "-DLEGACY=--base|0x104|--max-steps|100|--display=null|--transcript"
+            "-DCANONICAL=--base|0x104|--max-steps|100|--display=null|--kr232.transcript"
             "-DEXPECT_EXIT=0"
             "-DSTDOUT_CONTAINS=transcript:"
             "-DWARNING_FROM=--transcript" "-DWARNING_TO=--kr232.transcript"
@@ -559,8 +562,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DVM=$<TARGET_FILE:kr232>"
             "-DIMAGE=${KR232_KERNEL_IMAGE}"
             "-DPROGRAM=${KR232_FIXTURE_DIR}/user-exit42.kr232"
-            "-DLEGACY=--max-steps|200000|--kr232.transcript|--user|<PROGRAM>"
-            "-DCANONICAL=--max-steps|200000|--kr232.transcript|--kr232.user|<PROGRAM>"
+            "-DLEGACY=--max-steps|200000|--display=null|--kr232.transcript|--user|<PROGRAM>"
+            "-DCANONICAL=--max-steps|200000|--display=null|--kr232.transcript|--kr232.user|<PROGRAM>"
             "-DEXPECT_EXIT=42"
             "-DSTDOUT_CONTAINS=transcript:"
             "-DWARNING_FROM=--user" "-DWARNING_TO=--kr232.user"
@@ -572,8 +575,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DVM=$<TARGET_FILE:kr232>"
             "-DIMAGE=${KR232_KERNEL_IMAGE}"
             "-DPROGRAM=${KR232_FIXTURE_DIR}/user-echo.kr232"
-            "-DLEGACY=--max-steps|200000|--kr232.transcript|--kr232.user|<PROGRAM>|--input|hey!"
-            "-DCANONICAL=--max-steps|200000|--kr232.transcript|--kr232.user|<PROGRAM>|--display-input|hey!"
+            "-DLEGACY=--max-steps|200000|--display=null|--kr232.transcript|--kr232.user|<PROGRAM>|--input|hey!"
+            "-DCANONICAL=--max-steps|200000|--display=null|--kr232.transcript|--kr232.user|<PROGRAM>|--display-input|hey!"
             "-DEXPECT_EXIT=0"
             "-DSTDOUT_CONTAINS=hey!"
             "-DWARNING_FROM=--input" "-DWARNING_TO=--display-input"
@@ -591,8 +594,8 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DPROGRAM=${KR232_FIXTURE_DIR}/user-readcount.kr232"
             "-DWORK=${CMAKE_BINARY_DIR}/vmcli-alias-inputfile"
             "-DINPUT_TEXT=hey!"
-            "-DLEGACY=--max-steps|200000|--kr232.user|<PROGRAM>|--inputfile|<INPUT>"
-            "-DCANONICAL=--max-steps|200000|--kr232.user|<PROGRAM>|--display-inputfile|<INPUT>"
+            "-DLEGACY=--max-steps|200000|--display=null|--kr232.user|<PROGRAM>|--inputfile|<INPUT>"
+            "-DCANONICAL=--max-steps|200000|--display=null|--kr232.user|<PROGRAM>|--display-inputfile|<INPUT>"
             "-DEXPECT_EXIT=4"
             "-DSTDOUT_CONTAINS=halted status 4 after"
             "-DWARNING_FROM=--inputfile" "-DWARNING_TO=--display-inputfile"
@@ -604,7 +607,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     add_test(NAME kr232_vmcli_image_after_options
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
-            "-DARGS=vm|--base|0x08000000|--max-steps|10|${KR232_FIXTURE_DIR}/halt.bin"
+            "-DARGS=vm|--base|0x08000000|--max-steps|10|${KR232_FIXTURE_DIR}/halt.bin|--display=null"
             -DEXPECT_EXIT=0
             "-DSTDOUT_CONTAINS=halted status 0"
             -DSTDERR_EMPTY=1
@@ -615,7 +618,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     add_test(NAME kr232_vmcli_end_of_options
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
-            "-DARGS=vm|${KR232_FIXTURE_DIR}/halt.bin|--base|0x08000000|--max-steps|10|--|--bogus"
+            "-DARGS=vm|${KR232_FIXTURE_DIR}/halt.bin|--base|0x08000000|--max-steps|10|--display=null|--|--bogus"
             -DEXPECT_EXIT=0
             "-DSTDOUT_CONTAINS=halted status 0"
             -DSTDERR_EMPTY=1
@@ -638,7 +641,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
     add_test(NAME kr232_vmcli_stats
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
-            "-DARGS=vm|${KR232_FIXTURE_DIR}/halt.bin|--base|0x08000000|--max-steps|10|--stats"
+            "-DARGS=vm|${KR232_FIXTURE_DIR}/halt.bin|--base|0x08000000|--max-steps|10|--display=null|--stats"
             -DEXPECT_EXIT=0
             "-DSTDOUT_CONTAINS=stats: 2 instructions"
             -DSTDERR_EMPTY=1
@@ -654,7 +657,7 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DVM=$<TARGET_FILE:kr232>"
             "-DARGS=vm|--help"
             -DEXPECT_EXIT=0
-            "-DSTDOUT_CONTAINS=usage: kr232 vm <image> [options] [-- guest args]|--kr232.frame-hash|--quiet|Aliases|surface: krvm surface 1"
+            "-DSTDOUT_CONTAINS=usage: kr232 vm <image> [options] [-- guest args]|--kr232.frame-hash|--quiet|Aliases|surface: krvm surface 1|default: 0)|default: window)"
             -DSTDERR_EMPTY=1
             -P "${KR232_CHECK_VMCLI}")
     set_tests_properties(kr232_vmcli_help PROPERTIES LABELS "unit")
@@ -751,18 +754,19 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             -P "${KR232_CHECK_VMCLI}")
     set_tests_properties(kr232_display_invalid_value PROPERTIES LABELS "unit")
 
-    # A renderer chosen with nothing presenting is a usage error, not a silently
-    # ignored option: a run that says `--display-source` but opens no display would
-    # otherwise look like it selected one.
-    add_test(NAME kr232_display_source_requires_display
+    # Presentation is on by default, so a renderer choice is a modifier of the
+    # default window rather than a usage error. The run names a missing image on
+    # purpose: the loader reports it before any presenter is created, so the row
+    # proves the option is accepted without opening a window.
+    add_test(NAME kr232_display_source_without_display
         COMMAND ${CMAKE_COMMAND}
             "-DVM=$<TARGET_FILE:kr232>"
             "-DARGS=vm|image.kr232|--display-source=text"
             -DEXPECT_EXIT=2
-            "-DSTDERR_CONTAINS=kr232: '--display-source' needs '--display' or '--screenshot'"
+            "-DSTDERR_CONTAINS=kr232: cannot read 'image.kr232'"
             -DSTDOUT_EMPTY=1
             -P "${KR232_CHECK_VMCLI}")
-    set_tests_properties(kr232_display_source_requires_display PROPERTIES LABELS "unit")
+    set_tests_properties(kr232_display_source_without_display PROPERTIES LABELS "unit")
 
     add_test(NAME kr232_path_hygiene
         COMMAND ${CMAKE_COMMAND}

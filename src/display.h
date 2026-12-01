@@ -11,24 +11,25 @@
 // and writes a screenshot on request.
 //
 // The presenter is optional at configure time (`KR232_WITH_PRESENTER`, default
-// ON). A build without it throws from the constructor and names the option, so
-// the CLI can report one sentence instead of failing to link; headless builds
-// that take the option off keep the whole machine and its rows, only with no
-// window to open.
+// ON). A build without it throws from the constructor and names the option, so the
+// CLI can report one sentence instead of failing to link. Presentation is on by
+// default, so such a build can build the machine but cannot run a guest: the null
+// backend is part of the presenter package too.
 namespace kr232 {
 
 class Machine;
 
 enum class DisplayBackend : std::uint8_t {
-    // No `--display` was given. Off with a `--screenshot` still presents, through
-    // the null backend, because the screenshot needs a presented image.
-    Off = 0,
     // The platform backend the presenter package was built with; Null in a
     // null-only presenter build.
     Auto,
-    // A real window, and a host error when the package carries no window backend.
+    // A real window, and the default: presentation is on unless headless
+    // automation asks otherwise. A host error when the package carries no window
+    // backend.
     Window,
     // The presenter's null backend: no window, deterministic, screenshot-capable.
+    // `--display=null`/`headless` selects it, and so does `--screenshot` without
+    // `--display`.
     Headless,
 };
 
@@ -43,17 +44,10 @@ enum class DisplaySource : std::uint8_t {
 };
 
 struct DisplayOptions {
-    DisplayBackend backend = DisplayBackend::Off;
+    DisplayBackend backend = DisplayBackend::Window;
     DisplaySource source = DisplaySource::Auto;
     // A binary P6 PPM path, empty for no screenshot.
     std::string screenshot;
-
-    // True when any display option was given. `--screenshot` alone presents
-    // through the null backend, so an existing headless command stays identical
-    // only while no display option is present.
-    [[nodiscard]] bool wanted() const noexcept {
-        return backend != DisplayBackend::Off || !screenshot.empty();
-    }
 };
 
 // One presenter's life. The referenced Machine must outlive the host; the host is

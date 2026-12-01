@@ -126,6 +126,7 @@ if(NOT DEFINED MAX_STEPS OR MAX_STEPS STREQUAL "")
 endif()
 execute_process(
     COMMAND "${VM}" vm "${run_image}" --max-steps "${MAX_STEPS}" --console
+            --display=null
     INPUT_FILE "${INPUT_FILE}"
     RESULT_VARIABLE run_result
     OUTPUT_VARIABLE run_output

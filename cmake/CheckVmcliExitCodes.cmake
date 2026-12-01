@@ -14,18 +14,21 @@ foreach(required VM HALT TRAP KERNEL PROGRAM)
 endforeach()
 
 set(cases
+    # Every row is headless and bounded: presentation is on by default, so
+    # automation opts out with --display=null, and the rows that used to rely on
+    # the implicit 1,000,000-step budget name it.
     # Budget exhausted: legacy 0 (kr232's historical status), family 124.
-    "<HALT>|--base|0x08000000|--max-steps|1@0@stopped after"
-    "<HALT>|--base|0x08000000|--max-steps|1|--exit-policy|family@124@stopped after"
+    "<HALT>|--base|0x08000000|--max-steps|1|--display=null@0@stopped after"
+    "<HALT>|--base|0x08000000|--max-steps|1|--exit-policy|family|--display=null@124@stopped after"
     # An unhandled trap: legacy 1, family 126.
-    "<TRAP>|--base|0x104@1@"
-    "<TRAP>|--base|0x104|--exit-policy|family@126@"
+    "<TRAP>|--base|0x104|--max-steps|1000000|--display=null@1@"
+    "<TRAP>|--base|0x104|--max-steps|1000000|--exit-policy|family|--display=null@126@"
     # A clean halt is the guest's own status under both policies: 0 here.
-    "<HALT>|--base|0x08000000@0@halted status 0"
-    "<HALT>|--base|0x08000000|--exit-policy|family@0@halted status 0"
+    "<HALT>|--base|0x08000000|--max-steps|1000000|--display=null@0@halted status 0"
+    "<HALT>|--base|0x08000000|--max-steps|1000000|--exit-policy|family|--display=null@0@halted status 0"
     # A guest status passes through verbatim under both policies.
-    "<KERNEL>|--kr232.user|<PROGRAM>|--max-steps|200000@42@"
-    "<KERNEL>|--kr232.user|<PROGRAM>|--max-steps|200000|--exit-policy|family@42@"
+    "<KERNEL>|--kr232.user|<PROGRAM>|--max-steps|200000|--display=null@42@"
+    "<KERNEL>|--kr232.user|<PROGRAM>|--max-steps|200000|--exit-policy|family|--display=null@42@"
 )
 
 set(index 0)
