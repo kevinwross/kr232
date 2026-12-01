@@ -6,8 +6,11 @@ command set shaped after `kr32`.
 
 **Status.** The machine is implemented and the two drafts are frozen: `kr232-isa.md` and
 `kr232-devices.md` are at 1.0, tagged `isa-1.0` and `devices-1.0`; milestones M0–M5 are complete.
-The Windows debug gate builds the emulator, the disassembler and the guest kernel, and runs 13
-CTest rows, the kernel and package rows included.
+The Windows debug gate builds the emulator, the disassembler and the guest kernel, and runs 42
+CTest rows, the kernel, package and display rows included. The emulator presents its own display
+through `krc::presenter` (ADR 0074) instead of relying on a debugger: `--display` opens a window or
+runs the null backend, `--display-source` selects the committed frame or the terminal grid, and
+`--screenshot` writes the presented image as a PPM.
 
 | Document | Version | Holds |
 |---|---|---|
@@ -31,9 +34,11 @@ every table is well formed.
 
 ## Build it
 
-The host build needs CMake 3.28 or newer, Ninja, and MSVC on Windows or GCC on Linux. The guest
-kernel and the test fixtures also need `krc` and `krld` from the sibling `krcompiler` tree. From a
-Visual Studio developer environment on Windows:
+The host build needs CMake 3.28 or newer, Ninja, and MSVC on Windows or GCC on Linux. It links the
+installed `krc::display`, `krc::vmcli` and `krc::presenter` packages from the compiler prefix
+(`KR232_KRC_PREFIX`; a headless-only machine can configure with `-DKR232_WITH_PRESENTER=OFF`). The
+guest kernel and the test fixtures also need `krc` and `krld` from the sibling `krcompiler` tree.
+From a Visual Studio developer environment on Windows:
 
 ```sh
 cmake --preset windows-msvc-debug
@@ -43,7 +48,7 @@ ctest --preset windows-msvc-debug
 
 `scripts/gate-windows.ps1` is the one-command gate: it runs the lint, configures and builds the
 host tree, runs the default suite, and with `-Krc` and `-Krld` it also builds the kernel tree and
-runs its 13 rows. On Linux, `bash scripts/gate-linux.sh linux-gcc-debug` runs the same checks
+runs its 42 rows. On Linux, `bash scripts/gate-linux.sh linux-gcc-debug` runs the same checks
 against `krc` and `krld` on `PATH`. `AGENTS.local.md` carries the host and toolchain notes;
 `kr232-impl.md` §1 carries every preset and the mirror rule.
 

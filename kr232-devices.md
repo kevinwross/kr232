@@ -181,6 +181,11 @@ The display keeps a character grid, a cursor and a 16-colour palette as host sta
 back. Compositing text over guest pixels is the renderer's business, because the 10x20 font
 belongs to the front end, not to this repository: `DRAW_TEXT` still refuses by design (§8.2).
 
+kr232's own front end presents the committed frame through `krc::presenter` (ADR 0074) without a
+debugger: `--display` opens a window or runs the null backend, and `--screenshot` writes the
+presented image as a PPM. That is host presentation only; the registers, the aperture and the
+guest-visible contract above are unchanged.
+
 ## 6. Keyboard — page 6 (`0xFFF06000`)
 
 | Offset | Name | Access | Reset | Meaning |
@@ -211,7 +216,7 @@ character grid, the cursor, the palette and the input queues; the guest writes c
 A console scroll therefore costs the guest one store, not half a million pixel stores.
 The page is a register front end over the shared host text display from the `krc::display`
 package: the package owns the cells and input, this page maps its registers onto it, and a
-front end (the debugger) renders it.
+front end (the VM's own presenter in a plain run, or a debugger) renders it.
 
 | Offset | Name | Access | Reset | Meaning |
 |---|---|---|---|---|

@@ -21,6 +21,7 @@ the point of the column.
 | 7 | Sanitizers | `linux-sanitize` preset in WSL | no undefined behaviour or leak in the code a test exercises | not measured |
 | 8 | Determinism across hosts | build the same image on Windows and BitWhiz, compare `sha256` | the artefact is a function of its sources, not of the host that built it | one kernel build per host, about 1 min each |
 | 9 | KR232 M6 exception rows | `../kr232/scripts/check-family.ps1` (Windows) and `bash <repo>/scripts/gate-linux.sh` (Linux) register `krc_link_*_kr232` / `krc_run_*_kr232` | the exception, cleanup, uncaught-134, weak-override, cross-TU and SP-restore rows execute under the VM and assert statuses rather than merely registering | not measured |
+| 10 | KR232 display rows | `ctest -R display` in the kr232 kernel gate tree | the VM presents its own committed frame and terminal grid through `krc::presenter`; the presentation and PPM goldens are the same bytes on Windows and Linux | 0.5 s Windows debug, 0.6 s Linux x64 |
 
 ## Why these rows
 
@@ -35,6 +36,9 @@ can fail on Windows.
 
 Row 8 is the only row that compares two machines rather than checking one. It is what
 E3 of `../krcompiler/docs/build-cleanup-plan.md` required, and it is cheap: one image.
+Row 10 runs inside rows 1, 2 and 4 rather than as a separate gate; it is listed because
+it is the only evidence that the presenter's deterministic headless image and the
+checked-in PPM and hash goldens agree on both hosts.
 
 ## What no row covers
 
@@ -43,3 +47,6 @@ E3 of `../krcompiler/docs/build-cleanup-plan.md` required, and it is cheap: one 
 - The sanitizer row has not been timed, so treating it as free is unmeasured optimism.
 - Row 3 and row 5 have not been run since the rename; the release presets are in the
   table because they exist, not because a recent run is recorded.
+- The kr232 display window backend is compiled and opens on both hosts, but no row drives
+  a human's key, click or window close. The forwarding from the presenter's events to the
+  display and keyboard queues is interactive-untested; only the null backend is a row.

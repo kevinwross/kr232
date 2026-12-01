@@ -11,6 +11,7 @@
 #include <krc/vmcli/version.h>
 
 #include "cli.h"
+#include "display.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -18,9 +19,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -233,6 +236,10 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
     // console page is the separate debug serial stream.
     std::string input_text;
     bool stdin_fallback = false;
+    // ADR 0074 host display. Off unless one of the three display options is given,
+    // so every existing command line keeps its output and process status.
+    kr232::DisplayOptions display_options;
+    bool display_source_given = false;
 
     for (const krc::vmcli::ParsedOption& option : parsed.options) {
         if (option.name == "--kr232.frame-hash") {
@@ -241,6 +248,27 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
             want_transcript = true;
         } else if (option.name == "--kr232.user") {
             user_path = option.value;
+        } else if (option.name == "--display") {
+            // The parser validated the value against kDisplayValues; keep this
+            // mapping in step with that list rather than falling through silently.
+            if (option.value == "auto") {
+                display_options.backend = kr232::DisplayBackend::Auto;
+            } else if (option.value == "window") {
+                display_options.backend = kr232::DisplayBackend::Window;
+            } else {
+                display_options.backend = kr232::DisplayBackend::Headless;
+            }
+        } else if (option.name == "--display-source") {
+            display_source_given = true;
+            if (option.value == "framebuffer") {
+                display_options.source = kr232::DisplaySource::Framebuffer;
+            } else if (option.value == "text") {
+                display_options.source = kr232::DisplaySource::Text;
+            } else {
+                display_options.source = kr232::DisplaySource::Auto;
+            }
+        } else if (option.name == "--screenshot") {
+            display_options.screenshot = option.value;
         } else if (option.name == "--display-input") {
             input_text = option.value;
         } else if (option.name == "--display-inputfile") {
@@ -290,6 +318,16 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         } else if (option.name == "--watch-fp") {
             want_fp = true;
         }
+    }
+
+    // A renderer choice with nothing presenting is a usage error: the run would
+    // otherwise look like it selected a display. `--screenshot` alone is a display
+    // (the null backend), so it satisfies the requirement too.
+    if (display_source_given && !display_options.wanted()) {
+        std::fputs("kr232: '--display-source' needs '--display' or '--screenshot'\n",
+                   stderr);
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::Usage, 0);
     }
 
     bool symbols_ok = true;
@@ -355,6 +393,23 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         machine.set_reg(2, user_loaded.entry);
     }
 
+    // ADR 0074: the VM's own front end, created only when a display option asks
+    // for it. A headless command never opens a window and never needs the
+    // presenter package's platform backend. A missing backend or a window the
+    // platform refuses is a host error naming the reason, never a silent headless
+    // run.
+    std::unique_ptr<kr232::DisplayHost> display;
+    if (display_options.wanted()) {
+        try {
+            display = std::make_unique<kr232::DisplayHost>(
+                display_options, machine, "kr232: " + std::string(parsed.image));
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "kr232: display: %s\n", error.what());
+            return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                           kr232::cli::StopKind::HostError, 0);
+        }
+    }
+
     // Standard input and output are the display. Scripted input is queued before the
     // run; an interactive source refills a line only when the guest asks for one.
     machine.display().push_text(input_text);
@@ -371,11 +426,20 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
             std::fputc(byte, stdout);
             std::fflush(stdout);
         });
-    } else {
+    } else if (!(display && display->interactive())) {
         // No interactive source: --display-input (if any) is the whole script, so a
         // read past it reports end of input instead of waiting for a key that
         // cannot come.
         machine.devices().close_terminal_input();
+    }
+    // With a window open the display input stays open: the presenter's events feed
+    // it between steps, and a read that finds nothing is "not ready", not end of
+    // input. A headless display run keeps the scripted-only behaviour above, so a
+    // screenshot never waits on a key that cannot arrive.
+
+    // The first pump opens the window's content and drains anything already queued.
+    if (display != nullptr) {
+        (void)display->tick(machine, 0);
     }
 
     // A zero budget is the family's "run until the machine stops" spelling.
@@ -420,6 +484,27 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
             }
             std::printf("%s\n", row.c_str());
         }
+    };
+
+    // The display's final present and its screenshot run on every stop path, so a
+    // trap report's screen is the state that led there and a budget stop still has
+    // an image. A screenshot that cannot be written is a host error rather than a
+    // silent omission. The summary line is printed only while a display is active,
+    // which is why an existing command's output is unchanged.
+    const auto finish_display = [&]() -> bool {
+        if (display == nullptr) {
+            return true;
+        }
+        std::string error;
+        if (!display->finish(machine, error)) {
+            std::fprintf(stderr, "kr232: %s\n", error.c_str());
+            return false;
+        }
+        const std::string line = display->summary();
+        if (!line.empty()) {
+            write_line(line, report_stream);
+        }
+        return true;
     };
 
     // The interrupt frame's saved FP starts the walk: ENTER stores the caller's FP at
@@ -501,6 +586,7 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
         }
     };
 
+    bool display_closed = false;
     while (unlimited || steps < max_steps) {
         const std::uint32_t step_pc = machine.pc();
         if (want_trace) {
@@ -544,6 +630,10 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
             }
             if (++break_hits >= break_limit) {
                 print_stats(stdout);
+                if (!finish_display()) {
+                    return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                                   kr232::cli::StopKind::HostError, 0);
+                }
                 return kr232::cli::exit_status(policy, spec.legacy_exit,
                                                kr232::cli::StopKind::Clean, 0);
             }
@@ -630,11 +720,27 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
                 print_transcript();
             }
             print_stats(stderr);
+            if (!finish_display()) {
+                return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                               kr232::cli::StopKind::HostError, 0);
+            }
             return kr232::cli::exit_status(policy, spec.legacy_exit,
                                            kr232::cli::StopKind::Trap, 0);
         }
+        // The window's own loop must be pumped between machine steps; input is
+        // drained there. A closed window stops the run like a user request, with
+        // the state at that step, and the run reports it below.
+        if (display != nullptr && !display->tick(machine, steps)) {
+            display_closed = true;
+            break;
+        }
     }
     const bool budget_exhausted = !unlimited && steps >= max_steps && !machine.halted();
+    if (display_closed) {
+        std::fprintf(report_stream, "display closed after %llu steps\n",
+                     static_cast<unsigned long long>(steps));
+        print_stats(report_stream);
+    }
     if (budget_exhausted) {
         std::fprintf(report_stream, "stopped after %llu steps\n",
                      static_cast<unsigned long long>(steps));
@@ -650,6 +756,10 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
     if (want_transcript) {
         print_transcript();
     }
+    if (!finish_display()) {
+        return kr232::cli::exit_status(policy, spec.legacy_exit,
+                                       kr232::cli::StopKind::HostError, 0);
+    }
     if (budget_exhausted) {
         return kr232::cli::exit_status(policy, spec.legacy_exit,
                                        kr232::cli::StopKind::Budget, 0);
@@ -662,7 +772,10 @@ int run_image(const krc::vmcli::VmSpec& spec, const krc::vmcli::ExitPolicy& poli
 }
 
 int run_vm(const krc::vmcli::VmSpec& spec, std::span<const std::string_view> args) {
-    const krc::vmcli::ParseResult parsed = krc::vmcli::parse(spec, args);
+    // The display options also accept `--name=value`; the split happens before the
+    // family parser, which takes a value only as the next argument.
+    const std::vector<std::string_view> expanded = kr232::cli::expand_attached_values(args);
+    const krc::vmcli::ParseResult parsed = krc::vmcli::parse(spec, expanded);
     const krc::vmcli::ExitPolicy& policy = requested_policy(parsed);
     if (!requested_quiet(parsed)) {
         for (const std::string& warning : parsed.warnings) {

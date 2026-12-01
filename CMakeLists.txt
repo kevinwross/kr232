@@ -13,14 +13,21 @@ option(KR232_BUILD_TESTS "Build the unit tests" ON)
 # one is dropped from the exported target entirely.
 include(GNUInstallDirs)
 
-# The host text display and the `krvm surface 1` CLI come from the installed
-# KRCompiler packages (docs/display-abi.md and docs/vm-cli.md in the compiler
-# tree), not from copies in this repository. They live in the same prefix as krc,
-# so the hint is derived from the compiler path when one is named, then from the
-# family prefix and the local development prefix. A configure without the packages
-# fails here rather than at link time.
+# The host text display, the `krvm surface 1` CLI and the host presenter come from
+# the installed KRCompiler packages (docs/display-abi.md, docs/vm-cli.md and
+# docs/presenter.md in the compiler tree), not from copies in this repository.
+# They live in the same prefix as krc, so the hint is derived from the compiler path
+# when one is named, then from the family prefix and the local development prefix. A
+# configure without the packages fails here rather than at link time.
+#
+# The presenter is optional (`KR232_WITH_PRESENTER`): a server or a CI host with no
+# window backend still builds and gates the machine, with `--display` and
+# `--screenshot` reporting that the build has no display. Every other row is
+# unaffected, because the display options are off by default.
+option(KR232_WITH_PRESENTER
+    "Link krc::presenter and build the kr232 host display (needs the family prefix)" ON)
 set(KR232_KRC_PREFIX "" CACHE PATH
-    "Installed KRCompiler prefix that carries krc::display and krc::vmcli (default: derived from KR232_KRC, KRG_PREFIX or ../build/family-prefix)")
+    "Installed KRCompiler prefix that carries krc::display, krc::vmcli and krc::presenter (default: derived from KR232_KRC, KRG_PREFIX or ../build/family-prefix)")
 if(NOT KR232_KRC_PREFIX)
     set(_kr232_prefix_guesses "")
     if(DEFINED KR232_KRC AND KR232_KRC)
@@ -35,7 +42,9 @@ if(NOT KR232_KRC_PREFIX)
         "${CMAKE_CURRENT_SOURCE_DIR}/../build/family-prefix"
         "${CMAKE_CURRENT_SOURCE_DIR}/../build/kr232-display-prefix")
     foreach(_guess IN LISTS _kr232_prefix_guesses)
-        if(EXISTS "${_guess}/lib/cmake/krc-display/krc-display-config.cmake")
+        if(EXISTS "${_guess}/lib/cmake/krc-display/krc-display-config.cmake" AND
+           (NOT KR232_WITH_PRESENTER OR
+            EXISTS "${_guess}/lib/cmake/krc-presenter/krc-presenter-config.cmake"))
             set(KR232_KRC_PREFIX "${_guess}")
             break()
         endif()
@@ -43,15 +52,15 @@ if(NOT KR232_KRC_PREFIX)
 endif()
 if(KR232_KRC_PREFIX)
     list(APPEND CMAKE_PREFIX_PATH "${KR232_KRC_PREFIX}")
-    # krc::display and krc::vmcli are two package configs over one import set:
-    # `krc-targets.cmake` defines krc::toolchain, krc::debug, krc::display and
-    # krc::vmcli together, and refuses to be included a second time if only some
-    # of them are already defined. A cached `<package>_DIR` from a configure made
-    # before krc::vmcli existed names a prefix that does not carry it, so the
-    # second find would re-include the export set and fail. Pin both packages to
-    # the prefix this configure resolved, so the export set is loaded once, from
-    # one install.
-    foreach(_kr232_package krc-display krc-vmcli)
+    # krc::display, krc::vmcli and krc::presenter are three package configs over one
+    # import set: `krc-targets.cmake` defines krc::toolchain, krc::debug,
+    # krc::display, krc::vmcli and krc::presenter together, and refuses to be
+    # included a second time if only some of them are already defined. A cached
+    # `<package>_DIR` from a configure made before krc::presenter existed names a
+    # prefix that does not carry it, so the later find would re-include the export
+    # set and fail. Pin every package to the prefix this configure resolved, so the
+    # export set is loaded once, from one install.
+    foreach(_kr232_package krc-display krc-vmcli krc-presenter)
         if(EXISTS "${KR232_KRC_PREFIX}/lib/cmake/${_kr232_package}/${_kr232_package}-config.cmake")
             set(${_kr232_package}_DIR "${KR232_KRC_PREFIX}/lib/cmake/${_kr232_package}"
                 CACHE PATH "Directory containing ${_kr232_package}-config.cmake" FORCE)
@@ -63,6 +72,13 @@ find_package(krc-display CONFIG REQUIRED)
 # compiler checkout). It is header-only and lives in the same prefix as
 # krc::display, so the kr232 front end and its tests share the family tables.
 find_package(krc-vmcli CONFIG REQUIRED)
+# The shared host presenter (ADR 0074, docs/presenter.md in the compiler
+# checkout): the window, the neutral event loop, the font and the committed-frame
+# view. It is a public dependency of nothing in this tree: only the kr232
+# executable's display host links it.
+if(KR232_WITH_PRESENTER)
+    find_package(krc-presenter CONFIG REQUIRED)
+endif()
 
 # The guest runtime, sysroot and package fixture live in the compiler checkout;
 # the package row is only registered when the compiler is configured.
@@ -159,12 +175,21 @@ add_executable(kr232-dis src/dis.cpp)
 target_link_libraries(kr232-dis PRIVATE kr232_core kr232_warnings)
 target_include_directories(kr232-dis PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
-add_executable(kr232 src/main.cpp)
+add_executable(kr232 src/main.cpp src/display.cpp)
 # kr232_warnings carries the prefix-map flags, so every target with sources of
 # its own links it. Linking it into kr232_core alone left main.cpp unmapped: the
 # Linux binary then carried its build-host path and the hygiene check failed.
 # krc::vmcli carries the parser and the surface-1 tables main.cpp parses against.
 target_link_libraries(kr232 PRIVATE kr232_core kr232_warnings krc::vmcli)
+# The display host is the only user of the presenter. The definition is always
+# present so `src/display.cpp` has one branch to compile: with the package, the
+# window and font; without it, a constructor that names KR232_WITH_PRESENTER.
+if(KR232_WITH_PRESENTER)
+    target_link_libraries(kr232 PRIVATE krc::presenter)
+    target_compile_definitions(kr232 PRIVATE KR232_HAS_PRESENTER=1)
+else()
+    target_compile_definitions(kr232 PRIVATE KR232_HAS_PRESENTER=0)
+endif()
 
 if(KR232_LAYOUT_SELFTEST)
     message(STATUS "kr232: layout selftest is on; adding targets/kr232/probe.cpp to kr232_core on purpose")
@@ -251,6 +276,8 @@ set(KR232_CHECK_VMCLI_EXIT_CODES
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckVmcliExitCodes.cmake")
 set(KR232_CHECK_VMCLI_SCHEMA
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckVmcliSchema.cmake")
+set(KR232_CHECK_DISPLAY
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckDisplayRender.cmake")
 set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
 
 
@@ -455,6 +482,51 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DBLANK_IMAGE=${KR232_FIXTURE_DIR}/blank-flip.kr232"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckFrameHash.cmake")
     set_tests_properties(kr232_cli_kernel_golden PROPERTIES LABELS "unit")
+
+    if(KR232_WITH_PRESENTER)
+    # ADR 0074: the VM presents its own display. The same gate image that has a
+    # checked-in frame hash prints that exact hash with the headless presenter
+    # active, so the display run cannot change what the machine committed.
+    add_test(NAME kr232_display_frame_hash
+        COMMAND ${CMAKE_COMMAND}
+            "-DVM=$<TARGET_FILE:kr232>"
+            "-DARGS=vm|${KR232_FIXTURE_DIR}/kernel-gate.bin|--max-steps|100000|--display=null|--kr232.frame-hash"
+            -DEXPECT_EXIT=0
+            "-DSTDOUT_CONTAINS=frame dddcd2efdafe5925|display: framebuffer 800x600"
+            -DSTDERR_EMPTY=1
+            -P "${KR232_CHECK_VMCLI}")
+    set_tests_properties(kr232_display_frame_hash PROPERTIES LABELS "unit")
+
+    # The screenshot is the committed frame: a checked-in presentation hash and a
+    # checked-in sha256 of the PPM, at the native size the summary names.
+    add_test(NAME kr232_display_screenshot_frame
+        COMMAND ${CMAKE_COMMAND}
+            "-DVM=$<TARGET_FILE:kr232>"
+            "-DIMAGE=${KR232_FIXTURE_DIR}/kernel-gate.bin"
+            "-DWORK=${CMAKE_BINARY_DIR}/display/kernel-gate"
+            "-DARGS=--max-steps|100000"
+            -DEXPECT_SOURCE=framebuffer
+            -DEXPECT_SIZE=800x600
+            "-DEXPECT_HASH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/kernel-gate.presentation-hash"
+            "-DEXPECT_SHA_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/kernel-gate.screenshot.sha256"
+            -P "${KR232_CHECK_DISPLAY}")
+    set_tests_properties(kr232_display_screenshot_frame PROPERTIES LABELS "unit")
+
+    # Text mode renders the terminal's TextDisplay through the presenter's font:
+    # the display row is the glyph golden, not a guest artefact.
+    add_test(NAME kr232_display_screenshot_text
+        COMMAND ${CMAKE_COMMAND}
+            "-DVM=$<TARGET_FILE:kr232>"
+            "-DIMAGE=${KR232_FIXTURE_DIR}/display-stdio.kr232"
+            "-DWORK=${CMAKE_BINARY_DIR}/display/display-stdio"
+            "-DARGS=--display-input|Z|--max-steps|2000000"
+            -DEXPECT_SOURCE=text
+            -DEXPECT_SIZE=640x480
+            "-DEXPECT_HASH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/display-text.presentation-hash"
+            "-DEXPECT_SHA_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/display-text.screenshot.sha256"
+            -P "${KR232_CHECK_DISPLAY}")
+    set_tests_properties(kr232_display_screenshot_text PROPERTIES LABELS "unit")
+    endif()
 
     # The deprecated spelling must be a pure alias: same image, same stdout, same
     # exit status as its canonical name, and exactly the fixed warning on stderr.
@@ -665,6 +737,32 @@ set(KR232_VMCLI_SCHEMA_WORK "${CMAKE_BINARY_DIR}/vmcli-schema")
             "-DVM=$<TARGET_FILE:kr232>"
             -P "${KR232_CHECK_VMCLI_EXIT_POLICY}")
     set_tests_properties(kr232_vmcli_exit_policy_host PROPERTIES LABELS "unit")
+
+    # The display modes are an enum, and an unknown word is rejected by the same
+    # parser sentence as every other option. No guest image is read: the value is
+    # checked before the image is opened, so this row runs without krc.
+    add_test(NAME kr232_display_invalid_value
+        COMMAND ${CMAKE_COMMAND}
+            "-DVM=$<TARGET_FILE:kr232>"
+            "-DARGS=vm|image.kr232|--display=wide"
+            -DEXPECT_EXIT=2
+            "-DSTDERR_CONTAINS=kr232: invalid value for '--display': 'wide' (expected one of auto|window|headless|null)"
+            -DSTDOUT_EMPTY=1
+            -P "${KR232_CHECK_VMCLI}")
+    set_tests_properties(kr232_display_invalid_value PROPERTIES LABELS "unit")
+
+    # A renderer chosen with nothing presenting is a usage error, not a silently
+    # ignored option: a run that says `--display-source` but opens no display would
+    # otherwise look like it selected one.
+    add_test(NAME kr232_display_source_requires_display
+        COMMAND ${CMAKE_COMMAND}
+            "-DVM=$<TARGET_FILE:kr232>"
+            "-DARGS=vm|image.kr232|--display-source=text"
+            -DEXPECT_EXIT=2
+            "-DSTDERR_CONTAINS=kr232: '--display-source' needs '--display' or '--screenshot'"
+            -DSTDOUT_EMPTY=1
+            -P "${KR232_CHECK_VMCLI}")
+    set_tests_properties(kr232_display_source_requires_display PROPERTIES LABELS "unit")
 
     add_test(NAME kr232_path_hygiene
         COMMAND ${CMAKE_COMMAND}

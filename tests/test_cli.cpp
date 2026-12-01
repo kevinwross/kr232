@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace vmcli = krc::vmcli;
 
@@ -40,11 +41,12 @@ std::string format_kr232(const vmcli::ParseResult& result) {
 
 // The canonical names kr232 exposes. The list is the golden schema's kr232 option
 // array reduced to names; every row must resolve as a declared option.
-constexpr std::array<std::string_view, 20> kCanonicalNames{{
+constexpr std::array<std::string_view, 23> kCanonicalNames{{
     "--help", "--version", "--dump-schema", "--base", "--max-steps", "--console",
     "--symbols", "--trace", "--stats", "--watch", "--break", "--break-max",
     "--watch-page", "--watch-fp", "--display-input", "--display-inputfile",
     "--exit-policy", "--kr232.frame-hash", "--kr232.transcript", "--kr232.user",
+    "--display", "--display-source", "--screenshot",
 }};
 
 struct AliasCase {
@@ -64,8 +66,9 @@ TEST_CASE(cli_registers_the_kr232_surface) {
     CHECK(vm.legacy_exit.host_error == 2);
     CHECK(vm.legacy_exit.usage == 2);
     CHECK(vm.legacy_exit.trap == 1);
-    // The local extension beside the three family kr232 extensions.
-    CHECK(vm.extensions.size() == 4);
+    // The local extensions beside the three family kr232 extensions: `--quiet` and
+    // the three display options (ADR 0074).
+    CHECK(vm.extensions.size() == 7);
 }
 
 TEST_CASE(cli_declares_every_canonical_name) {
@@ -239,6 +242,81 @@ TEST_CASE(cli_names_the_fault_in_a_diagnostic) {
     }
 }
 
+TEST_CASE(cli_validates_the_display_options) {
+    // The three display modes and the two sources are enums, so the family parser
+    // owns the spelling and the diagnostic. `null` is the presenter backend's name
+    // for headless and is accepted as the same mode.
+    for (const std::string_view mode : {"auto", "window", "headless", "null"}) {
+        const std::array<std::string_view, 3> argv{"image.kr232", "--display", mode};
+        const vmcli::ParseResult parsed = parse_kr232(argv);
+        REQUIRE(parsed.code == vmcli::ParseCode::Ok);
+        const vmcli::ParsedOption* option = parsed.find("--display");
+        REQUIRE(option != nullptr);
+        CHECK(option->value == mode);
+    }
+    for (const std::string_view source : {"auto", "framebuffer", "text"}) {
+        const std::array<std::string_view, 3> argv{"image.kr232", "--display-source",
+                                                  source};
+        const vmcli::ParseResult parsed = parse_kr232(argv);
+        REQUIRE(parsed.code == vmcli::ParseCode::Ok);
+        const vmcli::ParsedOption* option = parsed.find("--display-source");
+        REQUIRE(option != nullptr);
+        CHECK(option->value == source);
+    }
+    {
+        const std::array<std::string_view, 2> argv{"image.kr232", "--display=wide"};
+        const std::vector<std::string_view> expanded =
+            kr232::cli::expand_attached_values(argv);
+        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        REQUIRE(parsed.code == vmcli::ParseCode::InvalidValue);
+        CHECK(format_kr232(parsed) ==
+              "kr232: invalid value for '--display': 'wide' "
+              "(expected one of auto|window|headless|null)");
+    }
+    {
+        const std::array<std::string_view, 2> argv{"image.kr232", "--display-source=loud"};
+        const std::vector<std::string_view> expanded =
+            kr232::cli::expand_attached_values(argv);
+        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        REQUIRE(parsed.code == vmcli::ParseCode::InvalidValue);
+        CHECK(format_kr232(parsed) ==
+              "kr232: invalid value for '--display-source': 'loud' "
+              "(expected one of auto|framebuffer|text)");
+    }
+}
+
+TEST_CASE(cli_accepts_attached_display_values_and_keeps_guest_args) {
+    // The documented spelling is `--display=window`; the family parser takes a
+    // value as the next argument, so the front end splits it first. The guest
+    // arguments after `--` are never touched.
+    {
+        const std::array<std::string_view, 4> argv{
+            "image.kr232", "--display=window", "--display-source=text",
+            "--screenshot=shot.ppm"};
+        const std::vector<std::string_view> expanded =
+            kr232::cli::expand_attached_values(argv);
+        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        REQUIRE(parsed.code == vmcli::ParseCode::Ok);
+        REQUIRE(parsed.find("--display") != nullptr);
+        CHECK(parsed.find("--display")->value == "window");
+        REQUIRE(parsed.find("--display-source") != nullptr);
+        CHECK(parsed.find("--display-source")->value == "text");
+        REQUIRE(parsed.find("--screenshot") != nullptr);
+        CHECK(parsed.find("--screenshot")->value == "shot.ppm");
+    }
+    {
+        const std::array<std::string_view, 4> argv{
+            "image.kr232", "--", "--display=window", "--screenshot=shot.ppm"};
+        const std::vector<std::string_view> expanded =
+            kr232::cli::expand_attached_values(argv);
+        const vmcli::ParseResult parsed = parse_kr232(expanded);
+        REQUIRE(parsed.code == vmcli::ParseCode::Ok);
+        REQUIRE(parsed.guest_args.size() == 2);
+        CHECK(parsed.guest_args[0] == "--display=window");
+        CHECK(parsed.guest_args[1] == "--screenshot=shot.ppm");
+    }
+}
+
 TEST_CASE(cli_parses_options_before_the_image_and_stops_at_double_dash) {
     {
         // Options may precede the image; the image is the only positional.
@@ -295,6 +373,11 @@ TEST_CASE(cli_help_and_schema_are_generated_from_the_table) {
     CHECK(help.find("--quiet") != std::string::npos);
     CHECK(help.find("--kr232.frame-hash") != std::string::npos);
     CHECK(help.find("--frame-hash") != std::string::npos);
+    // The display options are documented in the generated help with their value
+    // words, so a user does not have to read the source for the accepted modes.
+    CHECK(help.find("--display <auto|window|headless|null>") != std::string::npos);
+    CHECK(help.find("--display-source <auto|framebuffer|text>") != std::string::npos);
+    CHECK(help.find("--screenshot <path>") != std::string::npos);
     CHECK(help.find("surface: krvm surface 1") != std::string::npos);
     CHECK(help.find('\r') == std::string::npos);
 
