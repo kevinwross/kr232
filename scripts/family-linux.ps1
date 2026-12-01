@@ -66,6 +66,19 @@ $setupProcess = Start-Shell $setupPath
 $setupProcess.WaitForExit()
 $lines += ('krcompiler ' + $(if ($setupProcess.ExitCode -eq 0) { 'pass' } else { 'FAIL' }))
 
+# krdbg builds the kr216 and kr232 trees as subdirectories of its own build, so
+# their mirrors must be current before krdbg configures. Mirror every consumer
+# first; the per-gate mirror below then finds nothing to do. Without this, the
+# rows race: krdbg can configure against a mirror another row has not refreshed
+# yet and fail on a source file that exists but is one revision old.
+foreach ($repository in ($repositories | Where-Object { $_ -ne 'krcompiler' })) {
+    $mirrorPath = Join-Path $Logs "linux-mirror-$repository.sh"
+    $mirrorBody = "set -u`nsh /mnt/c/Users/kevin/repos/krcompiler/scripts/kr-mirror.sh $repository >/dev/null 2>&1 || true`n"
+    Write-Shell $mirrorPath $mirrorBody
+    $mirrorProcess = Start-Shell $mirrorPath
+    $mirrorProcess.WaitForExit()
+}
+
 $processes = @()
 foreach ($repository in ($repositories | Where-Object { $_ -ne 'krcompiler' })) {
     $one = @"
